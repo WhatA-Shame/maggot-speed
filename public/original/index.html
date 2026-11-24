@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><script>window.addEventListener("error",function(e){if((e.filename&&e.filename.indexOf("chrome-extension:")!==-1)||(e.error&&e.error.stack&&e.error.stack.indexOf("chrome-extension:")!==-1)||(e.message&&e.message.indexOf("cross-origin frame")!==-1)){e.stopImmediatePropagation();e.preventDefault();return true;}},true);window.addEventListener("unhandledrejection",function(e){if(e.reason&&((e.reason.stack&&e.reason.stack.indexOf("chrome-extension:")!==-1)||(e.reason.message&&e.reason.message.indexOf("cross-origin frame")!==-1))){e.stopImmediatePropagation();e.preventDefault();return true;}},true);</script>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>区区飞车 · QQ飞车同人还原</title>
+<meta name="description" content="网页里的三维狂飙竞速：高速平原、火山加油站、十二指大道、试炼场，支持漂移集气、小喷、双喷、氨气加速、道具模式、狂野模式。" />
+<style>
+:root{
+  --blue:#1d6ff2; --cyan:#27c7ff; --orange:#ff8a00; --yellow:#ffd23a; --pink:#ff5fa8;
+  --panel:rgba(10,20,48,.84); --panel2:rgba(16,32,72,.90); --line:rgba(120,190,255,.35);
+  --txt:#f4f8ff; --muted:#a9bddb;
+  --ui:"PingFang SC","Microsoft YaHei","Noto Sans SC","Hiragino Sans GB",sans-serif;
+  --num:"Arial Black","Impact","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#0a1430;color:var(--txt);font-family:var(--ui);user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+#fx{position:fixed;inset:0;pointer-events:none;width:100%;height:100%}
+#vignette{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(30,140,255,.35) 85%,rgba(60,190,255,.65) 100%)}
+#vignette.small{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 60%,rgba(255,150,40,.3) 90%,rgba(255,190,60,.55) 100%)}
+#wantedglow{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:2;
+  background:radial-gradient(ellipse at center,rgba(255,0,28,0) 52%,rgba(255,12,34,.44) 80%,rgba(255,0,24,.92) 100%);
+  box-shadow:inset 0 0 96px rgba(255,10,28,.85);transition:opacity .2s}
+#wantedglow.on{opacity:1;animation:wantedPulse .52s ease-in-out infinite alternate}
+@keyframes wantedPulse{0%{opacity:.52}100%{opacity:1}}
+#hitflash{position:fixed;inset:0;pointer-events:none;background:rgba(255,60,40,.35);opacity:0;transition:opacity .3s}
+#filth{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none}
+.glass{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#rank{position:absolute;left:16px;top:16px;width:210px;padding:8px 0;font-size:14px}
+#rank .row{display:flex;align-items:center;gap:8px;padding:4px 12px;transition:background .2s}
+#rank .row .p{width:22px;font-family:var(--num);font-style:italic;color:var(--yellow);text-align:center}
+#rank .row .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rank .row .dot{width:10px;height:10px;border-radius:50%}
+#rank .row.me{background:linear-gradient(90deg,rgba(255,138,0,.55),rgba(255,138,0,0));font-weight:700}
+#rank .row.fin .n::after{content:" ✔";color:#6dff9e}
+#topc{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:stretch}
+#timebox{padding:6px 18px;text-align:center;min-width:190px}
+#timebox .t{font-family:var(--num);font-size:28px;font-style:italic;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+#timebox .s{font-size:12px;color:var(--muted)}
+#lapbox{padding:6px 16px;text-align:center}
+#lapbox .l{font-family:var(--num);font-size:28px;font-style:italic;color:var(--yellow)}
+#lapbox .s{font-size:12px;color:var(--muted)}
+#items{display:flex;gap:8px;padding:6px 10px;align-items:center}
+#items .slot{width:54px;height:54px;border-radius:10px;border:2px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:30px;background:rgba(255,255,255,.08);position:relative}
+#items .slot.first{border-color:var(--yellow);box-shadow:0 0 12px rgba(255,210,58,.6)}
+#items .slot small{position:absolute;bottom:-16px;font-size:11px;color:#fff;white-space:nowrap;text-shadow:0 1px 2px #000}
+#items .hint{font-size:11px;color:var(--muted);line-height:1.5;margin-left:4px}
+#minimap{position:absolute;right:16px;top:16px;width:210px;height:210px;padding:0}
+#minimap canvas{width:100%;height:100%}
+#bigrank{position:absolute;left:22px;bottom:118px;font-family:var(--num);font-style:italic;line-height:1;text-shadow:0 4px 0 rgba(0,0,0,.35)}
+#bigrank .r{font-size:86px;background:linear-gradient(180deg,#fff 20%,#ffd23a 60%,#ff8a00);-webkit-background-clip:text;background-clip:text;color:transparent}
+#bigrank .of{font-size:26px;color:#fff;opacity:.85}
+#speedo{position:absolute;right:18px;bottom:18px;width:230px;height:230px}
+#speedo canvas{width:100%;height:100%}
+#speedo .v{position:absolute;left:0;right:0;top:92px;text-align:center;font-family:var(--num);font-style:italic;font-size:52px;text-shadow:0 3px 0 rgba(0,0,0,.4)}
+#speedo .u{position:absolute;left:0;right:0;top:152px;text-align:center;font-size:13px;color:var(--muted);letter-spacing:2px}
+#gaugebox{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 16px}
+#gauge{width:360px;height:18px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden;position:relative;border:1px solid rgba(255,255,255,.25)}
+#gauge i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#27c7ff,#7af0ff 60%,#fff);box-shadow:0 0 14px #27c7ff}
+#gauge.full i{background:linear-gradient(90deg,#ffd23a,#fff3a8)}
+#gaugebox .lbl{font-size:12px;color:var(--muted);white-space:nowrap}
+.n2o{width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-family:var(--ui);font-size:11px;font-style:normal;font-weight:900;color:rgba(255,255,255,.35);background:rgba(255,255,255,.06);white-space:nowrap}
+.n2o.on{color:#fff;border-color:#7af0ff;background:radial-gradient(circle,#27c7ff,#1d6ff2);box-shadow:0 0 16px #27c7ff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+#msgs{position:absolute;left:0;right:0;top:30%;z-index:3;display:flex;flex-direction:column;align-items:center;gap:6px}
+.msg{font-family:var(--num);font-style:italic;font-size:44px;letter-spacing:2px;color:#fff;
+  text-shadow:0 0 10px var(--c,#27c7ff),0 0 22px var(--c,#27c7ff),0 3px 0 rgba(0,0,0,.4);animation:msgIn 1.1s ease-out forwards}
+.msg.sm{font-size:26px}
+@keyframes msgIn{0%{transform:scale(2.2);opacity:0}12%{transform:scale(.95);opacity:1}20%{transform:scale(1)}80%{opacity:1}100%{transform:translateY(-30px);opacity:0}}
+#countdown{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;font-family:var(--num);font-style:italic;font-size:180px;color:#fff;
+  text-shadow:0 0 30px #ff8a00,0 8px 0 rgba(0,0,0,.35)}
+#countdown span{animation:cd .9s ease-out forwards}
+@keyframes cd{0%{transform:scale(2.6);opacity:0}25%{transform:scale(1);opacity:1}80%{opacity:1}100%{transform:scale(.7);opacity:0}}
+#warn{position:absolute;left:50%;top:22%;z-index:4;transform:translateX(-50%);font-size:30px;font-weight:900;color:#ff4b4b;text-shadow:0 0 12px #f00;animation:blink .5s infinite alternate}
+@keyframes blink{to{opacity:.35}}
+#finalcount{position:absolute;left:50%;top:120px;transform:translateX(-50%);font-size:22px;font-weight:700;color:#ffd23a;text-shadow:0 2px 6px #000}
+#keys{position:absolute;left:16px;bottom:16px;padding:10px 12px;font-size:12px;line-height:1.75;color:#dfe9ff;max-width:300px}
+#keys b{display:inline-block;min-width:22px;padding:0 5px;margin-right:4px;border-radius:4px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);text-align:center;font-weight:700;color:#fff}
+#keys .close{color:var(--muted);font-size:11px}
+#songtip{position:absolute;right:250px;bottom:30px;font-size:13px;color:#fff;padding:6px 12px;opacity:0;transition:opacity .4s}
+#songtip.show{opacity:1}
+
+/* ---------- 触屏 ---------- */
+#touch{position:fixed;inset:0;pointer-events:none}
+#touch .tb{pointer-events:auto;position:absolute;width:74px;height:74px;border-radius:50%;background:rgba(16,28,58,.58);border:2px solid rgba(255,255,255,.35);
+  display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;color:#fff}
+#touch .tb.on{background:rgba(39,199,255,.5)}
+#t-left{left:24px;bottom:34px}#t-right{left:112px;bottom:34px}
+#t-drift{right:28px;bottom:120px;width:86px;height:86px}#t-nitro{right:124px;bottom:40px}#t-boost{right:124px;bottom:132px}#t-brake{left:68px;bottom:122px;width:58px;height:58px}#t-swap{right:220px;bottom:40px;width:58px;height:58px}
+#t-atk-l{left:198px;bottom:44px;width:58px;height:58px}#t-atk-r{right:220px;bottom:120px;width:58px;height:58px}
+body.touch #speedo{bottom:auto;top:236px;width:150px;height:150px;right:12px}
+body.touch #speedo .v{top:56px;font-size:34px}body.touch #speedo .u{top:96px}
+body.touch #keys,body.touch #bigrank{display:none}
+body.touch #gauge{width:180px}
+
+#clinks{position:fixed;top:236px;right:16px;z-index:30;display:flex;gap:8px}
+body.touch #clinks{top:16px;right:238px}
+#clinks a{pointer-events:auto;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;opacity:.6;background:rgba(10,16,34,.72);border:1px solid rgba(255,255,255,.25);transition:opacity .15s}
+#clinks a:hover{opacity:1}
+#clinks svg{width:18px;height:18px;fill:currentColor}
+@media (max-width:860px){#clinks{top:150px}body.touch #clinks{top:16px;right:158px}}
+
+/* ---------- 菜单 ---------- */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow:auto;padding:18px 16px}
+#menu{background:linear-gradient(180deg,rgba(8,20,55,.35),rgba(8,20,55,.78) 70%,rgba(8,20,55,.92))}
+.mlinks{display:flex;gap:18px;justify-content:center;margin-top:10px}
+.mlinks a{color:var(--muted);text-decoration:none;font-size:13px;display:inline-flex;align-items:center;gap:6px;transition:color .15s}
+.mlinks a:hover{color:#fff}
+.mlinks svg{width:14px;height:14px;fill:currentColor}
+.logo{font-family:var(--num);font-style:italic;font-size:64px;line-height:1;letter-spacing:4px;
+  background:linear-gradient(180deg,#fff 10%,#ffe36b 45%,#ff8a00 80%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 0 #0b3fb0);transform:skewX(-8deg)}
+.sub{margin:4px 0 12px;font-size:14px;color:#cfe3ff;letter-spacing:3px}
+.menu-grid{width:min(1180px,100%);display:grid;grid-template-columns:1.05fr 1.25fr;gap:16px}
+.card{padding:12px 16px}
+.card h3{font-size:14px;color:var(--cyan);letter-spacing:2px;margin-bottom:10px;font-weight:800}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{pointer-events:auto;cursor:pointer;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);font-size:14px;color:#e8f1ff;transition:all .15s}
+.opt:hover{background:rgba(255,255,255,.16)}
+.opt.sel{background:linear-gradient(135deg,var(--orange),#ffb13b);border-color:#ffd48a;color:#fff;font-weight:800;box-shadow:0 0 14px rgba(255,138,0,.5)}
+.opt small{display:block;font-size:11px;opacity:.8;font-weight:400}
+.maps{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.map{cursor:pointer;border-radius:12px;padding:12px 14px;min-height:64px;position:relative;overflow:hidden;border:2px solid transparent;display:flex;align-items:center;transition:transform .15s}
+.map:hover{transform:translateY(-2px)}
+.map.sel{border-color:#ffd23a;box-shadow:0 0 18px rgba(255,210,58,.55)}
+.map .nm{font-size:20px;font-weight:900;text-shadow:0 2px 4px rgba(0,0,0,.4)}
+#map-preview-wrap{margin-top:14px;background:radial-gradient(ellipse at center,rgba(24,52,112,0.42) 0%,rgba(9,18,40,0.92) 78%);border:1px solid rgba(120,190,255,0.30);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:inset 0 0 22px rgba(0,0,0,0.45)}
+.mp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mp-title{font-size:13px;font-weight:800;color:var(--cyan);letter-spacing:1.5px}
+.mp-meta{font-size:11px;color:#dbe9ff;font-weight:700}
+.mp-canvas-box{position:relative;width:100%;height:260px;border-radius:9px;overflow:hidden;border:1px solid rgba(120,190,255,0.2);background:#071024}
+#map-preview-canvas{width:100%;height:100%;display:block;cursor:crosshair}
+.mp-keys{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:#b8cceb;padding:0 2px}
+.mp-key{display:inline-flex;align-items:center;gap:4px}
+.mp-sw{width:12px;height:4px;border-radius:2px;display:inline-block}
+.mp-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;max-height:142px;overflow-y:auto;padding-right:4px}
+.mp-legend::-webkit-scrollbar{width:4px}
+.mp-legend::-webkit-scrollbar-thumb{background:rgba(120,190,255,0.3);border-radius:2px}
+.mp-item{display:flex;align-items:center;gap:6px;padding:4px 7px;border-radius:7px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);font-size:11.5px;color:#e8f1ff;cursor:pointer;transition:all .14s;min-width:0}
+.mp-item:hover,.mp-item.act{background:rgba(39,199,255,0.2);border-color:#7af0ff;color:#fff}
+.mp-num{font-size:13px;font-weight:900;line-height:1;flex-shrink:0}
+.mp-txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.char-showcase{display:grid;grid-template-columns:1fr 1.38fr;gap:10px;align-items:stretch}
+#menu-preview-stage{width:100%;height:230px;background:radial-gradient(ellipse at center,rgba(255,177,59,0.18) 0%,rgba(15,23,42,0.85) 65%,rgba(8,16,36,0.95) 100%);border-radius:12px;border:1px solid rgba(255,210,58,0.35);overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 25px rgba(0,0,0,0.6)}
+#menu-preview-canvas{width:100%;height:100%;display:block}
+#radar-wrap{height:230px;background:radial-gradient(ellipse at center,rgba(39,199,255,0.11) 0%,rgba(12,22,48,0.88) 70%,rgba(8,16,36,0.95) 100%);border-radius:12px;border:1px solid rgba(120,190,255,0.30);padding:8px 8px 4px;display:flex;flex-direction:column;position:relative;overflow:hidden;box-shadow:inset 0 0 22px rgba(0,0,0,0.5)}
+.radar-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 4px 2px;flex-shrink:0}
+.radar-title{font-size:12px;font-weight:800;color:#cfe3ff;white-space:nowrap}
+.radar-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(39,199,255,.16);color:#7af0ff;border:1px solid rgba(122,240,255,.32);white-space:nowrap}
+.radar-badge.wild{background:rgba(255,138,0,.22);color:#ffd23a;border-color:rgba(255,210,58,.45)}
+#radar-canvas{width:100%;height:100%;flex:1;min-height:0;display:block}
+#skinname{font-size:13px;color:#ffd23a;margin:8px 0 6px;min-height:18px;font-weight:700;line-height:1.4}
+.skins{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:176px;overflow-y:auto;padding-right:4px}
+.skins::-webkit-scrollbar{width:4px}
+.skins::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.25);border-radius:2px}
+.skin-card{cursor:pointer;border-radius:10px;padding:10px 12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.18);transition:all .15s;display:flex;align-items:center;justify-content:center;text-align:center}
+.skin-card:hover{background:rgba(255,255,255,0.14);transform:translateY(-1px)}
+.skin-card.sel{background:linear-gradient(135deg,rgba(255,138,0,0.28),rgba(255,210,58,0.16));border-color:#ffd23a;box-shadow:0 0 12px rgba(255,210,58,0.5)}
+.skin-card-title{font-size:13px;font-weight:900;color:#fff}
+.go{pointer-events:auto;cursor:pointer;margin-top:12px;padding:12px 64px;border:none;border-radius:40px;font-family:var(--ui);font-size:24px;font-weight:900;letter-spacing:6px;color:#fff;
+  background:linear-gradient(180deg,#ffb13b,#ff7a00);box-shadow:0 6px 0 #b34a00,0 0 30px rgba(255,138,0,.55);transition:transform .1s}
+.go:hover{transform:translateY(-2px)}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 #b34a00}
+.go.sec{background:linear-gradient(180deg,#4a8cff,#1d5fe0);box-shadow:0 6px 0 #0b3a9a}
+.keylist{font-size:13px;line-height:1.9;color:#dce8ff}
+.keylist b{display:inline-block;min-width:26px;padding:0 6px;margin-right:6px;border-radius:5px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);text-align:center;color:#fff}
+.keyhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.keyhead h3{margin-bottom:0!important}
+.keygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:7px}
+.keyitem{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);font-size:12px}
+.keyitem .klbl{color:#dce8ff;white-space:nowrap}
+.kbtn{pointer-events:auto;cursor:pointer;min-width:48px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.14);color:#fff;font-weight:800;font-size:12px;font-family:var(--ui);transition:all .15s}
+.kbtn:hover{background:rgba(39,199,255,.28);border-color:#27c7ff}
+.kbtn.wait{background:rgba(255,138,0,.45);border-color:#ffd23a;color:#ffd23a;animation:pulse .9s infinite}
+.kreset{pointer-events:auto;cursor:pointer;padding:4px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#dce8ff;font-size:12px;font-weight:700;font-family:var(--ui);transition:all .15s}
+.kreset:hover{background:rgba(255,255,255,.18);color:#fff}
+#pause-keywrap{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.15);text-align:left;max-width:680px}
+.tip{font-size:12px;color:var(--muted);line-height:1.6;margin-top:8px}
+.foot{margin-top:14px;font-size:11px;color:rgba(200,220,255,.6)}
+.mp-headrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.mp-headrow h3{margin-bottom:0!important}
+.mp-badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#cfe3ff;border:1px solid rgba(255,255,255,.2)}
+.mp-badge.on{background:rgba(46,204,113,.2);color:#8dffb8;border-color:rgba(109,255,158,.45)}
+.mp-badge.off{background:rgba(255,95,95,.18);color:#ffb0b0;border-color:rgba(255,95,95,.4)}
+.mp-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.mp-lbl{font-size:13px;color:#dce8ff;white-space:nowrap}
+.mp-inp{pointer-events:auto;padding:7px 10px;border-radius:8px;border:1px solid rgba(120,190,255,.35);background:rgba(7,16,38,.78);color:#fff;font-size:13px;font-family:var(--ui);outline:none;min-width:110px}
+.mp-inp:focus{border-color:#27c7ff}
+.mp-inp.short{width:116px;min-width:96px}
+.mp-btn{pointer-events:auto;cursor:pointer;padding:7px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.10);color:#fff;font-size:13px;font-weight:800;font-family:var(--ui);transition:all .14s;white-space:nowrap}
+.mp-btn:hover{background:rgba(255,255,255,.2)}
+.mp-btn:disabled{opacity:.45;cursor:not-allowed}
+.mp-btn.primary{background:linear-gradient(135deg,#1d6ff2,#27c7ff);border-color:#7af0ff;color:#fff}
+.mp-btn.warm{background:linear-gradient(135deg,#ff7a00,#ffb13b);border-color:#ffd48a;color:#fff}
+.mp-rooms{display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;padding-right:4px}
+.mp-empty{padding:12px;border-radius:8px;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.18);font-size:13px;color:var(--muted);text-align:center}
+.mp-room-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:9px;background:rgba(255,255,255,.06);border:1px solid rgba(120,190,255,.22);font-size:13px;flex-wrap:wrap}
+.mp-room-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#e8f1ff}
+.mp-room-meta b{color:#ffd23a}
+.mp-players{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-bottom:10px}
+.mp-player{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);font-size:13px}
+.mp-player.me{border-color:#ffd23a;background:rgba(255,138,0,.16)}
+.mp-p-left{display:flex;align-items:center;gap:6px;min-width:0}
+.mp-p-name{font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-p-skin{font-size:11px;color:var(--muted);white-space:nowrap}
+.mp-p-tag{font-size:11px;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.1);color:#cfe3ff;white-space:nowrap}
+.mp-p-tag.ok{background:rgba(46,204,113,.22);color:#8dffb8}
+.mp-p-tag.host{background:rgba(255,177,59,.24);color:#ffd23a}
+.mp-err{margin-top:8px;padding:8px 12px;border-radius:8px;background:rgba(255,60,60,.2);border:1px solid rgba(255,95,95,.45);color:#ffd4d4;font-size:13px;font-weight:700}
+#loading{background:rgba(6,14,36,.85);z-index:20}
+#loading .bar{width:260px;height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:14px}
+#loading .bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,#27c7ff,#fff);animation:load 1s infinite}
+@keyframes load{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}
+#pause,#result{background:rgba(6,14,36,.72);z-index:10}
+.box{padding:22px 26px;min-width:min(520px,100%);text-align:center}
+.box h2{font-size:30px;font-weight:900;margin-bottom:14px;letter-spacing:3px}
+.btns{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.btns .go{padding:10px 30px;font-size:18px;letter-spacing:3px;margin-top:10px}
+table.res{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:15px}
+table.res th{color:var(--muted);font-weight:400;font-size:12px;padding:6px}
+table.res td{padding:8px 6px;border-top:1px solid rgba(255,255,255,.1)}
+table.res tr.me td{background:rgba(255,138,0,.3);font-weight:800}
+table.res td.pos{font-family:var(--num);font-style:italic;color:var(--yellow);font-size:20px}
+#resTitle.win{background:linear-gradient(180deg,#fff,#ffd23a 50%,#ff8a00);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stats{display:flex;gap:10px;justify-content:center;margin-bottom:8px;flex-wrap:wrap}
+.stat{padding:6px 12px;border-radius:8px;background:rgba(255,255,255,.08);font-size:12px;color:var(--muted)}
+.stat b{display:block;font-size:18px;color:#fff;font-family:var(--num);font-style:italic}
+@media (max-width:860px){
+  .menu-grid{grid-template-columns:1fr}
+  .logo{font-size:52px}
+  #rank{width:150px;font-size:12px}
+  #minimap{width:130px;height:130px}
+  #gauge{width:200px}
+  .msg{font-size:30px}
+  #countdown{font-size:120px}
+}
+@media (max-width:560px){
+  .char-showcase{grid-template-columns:1fr}
+  #menu-preview-stage{height:175px}
+  #radar-wrap{height:220px}
+}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="fx"></canvas>
+<div id="vignette"></div>
+<div id="wantedglow"></div>
+<div id="hitflash"></div>
+
+<div id="hud" class="hidden">
+  <div id="rank" class="glass"></div>
+  <div id="topc">
+    <div id="lapbox" class="glass"><div class="l" id="lap">1/3</div><div class="s">圈数 LAP</div></div>
+    <div id="timebox" class="glass"><div class="t" id="time">00:00.00</div><div class="s" id="best">最佳单圈 --:--.--</div></div>
+    <div id="items" class="glass hidden">
+      <div class="slot first" id="slot0"></div><div class="slot" id="slot1"></div>
+      <div class="hint" id="item-hint">Ctrl 使用<br>Alt 换位</div>
+    </div>
+  </div>
+  <div id="minimap" class="glass"><canvas id="mm" width="420" height="420"></canvas></div>
+  <div id="bigrank"><span class="r" id="rk">1</span><span class="of" id="rkof">/6</span></div>
+  <div id="speedo"><canvas id="sp" width="460" height="460"></canvas><div class="v" id="spd">0</div><div class="u">KM/H</div></div>
+  <div id="gaugebox" class="glass">
+    <span class="lbl" id="gaugelbl">集气</span>
+    <div id="gauge"><i id="gaugefill"></i></div>
+    <div class="n2o" id="n2o0">氨气</div><div class="n2o" id="n2o1">氨气</div>
+  </div>
+  <canvas id="filth"></canvas>
+  <div id="msgs"></div>
+  <div id="countdown"></div>
+  <div id="warn" class="hidden"></div>
+  <div id="finalcount" class="hidden"></div>
+  <div id="songtip" class="glass"></div>
+  <div id="keys" class="glass"></div>
+</div>
+
+<div id="clinks"><a href="https://github.com/WhatA-Shame/maggot-speed" target="_blank" rel="noopener noreferrer" title="GitHub 源码" aria-label="GitHub 源码"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a></div>
+
+<div id="touch" class="hidden">
+  <div class="tb" id="t-left">◀</div><div class="tb" id="t-right">▶</div><div class="tb" id="t-brake">刹</div>
+  <div class="tb" id="t-drift">漂移</div><div class="tb" id="t-nitro">氨气</div><div class="tb" id="t-boost">小喷</div><div class="tb" id="t-swap">换位</div>
+  <div class="tb" id="t-atk-l">左踹</div><div class="tb" id="t-atk-r">右踹</div>
+</div>
+
+<div id="menu" class="screen">
+  <div class="logo">区区飞车</div>
+  <div class="sub">QQ飞车 同人还原 · 漂移 · 集气 · 小喷 · 双喷 · 氨气</div>
+  <div class="menu-grid">
+    <div class="glass card">
+      <h3>选择赛道</h3>
+      <div class="maps" id="maps"></div>
+      <h3 style="margin-top:14px">比赛模式</h3>
+      <div class="opts" id="modes"></div>
+      <div id="map-preview-wrap">
+        <div class="mp-head">
+          <span class="mp-title">赛道全景预览与点位编号</span>
+          <span class="mp-meta" id="map-preview-meta">正在读取赛道</span>
+        </div>
+        <div class="mp-canvas-box">
+          <canvas id="map-preview-canvas" width="760" height="520"></canvas>
+        </div>
+        <div class="mp-keys">
+          <span class="mp-key"><i class="mp-sw" style="background:#f4f8ff"></i>主路</span>
+          <span class="mp-key"><i class="mp-sw" style="background:#56c2ff"></i>高架桥</span>
+          <span class="mp-key"><i class="mp-sw" style="background:#bfe6ff"></i>岔路</span>
+          <span class="mp-key"><i class="mp-sw" style="background:#00f5d4"></i>超级近道</span>
+          <span class="mp-key"><i class="mp-sw" style="background:#ff9f1c"></i>一百八十度窄近道</span>
+          <span class="mp-key"><i class="mp-sw" style="background:#ff4b5c"></i>封闭匝道</span>
+        </div>
+        <div class="mp-legend" id="map-preview-legend"></div>
+      </div>
+    </div>
+    <div class="glass card">
+      <h3>选角色</h3>
+      <div class="char-showcase">
+        <div id="menu-preview-stage">
+          <canvas id="menu-preview-canvas" width="560" height="240"></canvas>
+        </div>
+        <div id="radar-wrap">
+          <div class="radar-head">
+            <span class="radar-title" id="radar-title">八维能力</span>
+            <span class="radar-badge" id="radar-badge">全员统一五十</span>
+          </div>
+          <canvas id="radar-canvas" width="600" height="440"></canvas>
+        </div>
+      </div>
+      <div id="skinname"></div>
+      <div class="skins" id="skins"></div>
+      <h3 style="margin-top:12px">圈数</h3>
+      <div class="opts" id="laps"></div>
+      <h3 style="margin-top:12px">对手水平</h3>
+      <div class="opts" id="diff"></div>
+      <h3 style="margin-top:12px">画质</h3>
+      <div class="opts" id="quality"></div>
+    </div>
+    <div class="glass card" id="mp-card" style="grid-column:1/-1">
+      <div class="mp-headrow">
+        <h3>联机一起跑</h3>
+        <span class="mp-badge" id="mp-conn">正在连线</span>
+      </div>
+      <div class="mp-row">
+        <span class="mp-lbl">我的外号</span>
+        <input class="mp-inp" id="mp-name" maxlength="8" placeholder="输入中文外号" />
+        <button type="button" class="mp-btn" id="mp-name-btn">改外号</button>
+        <span class="mp-lbl" style="color:var(--muted);font-size:12px" id="mp-ai-tip">新建屋子设置</span>
+        <button type="button" class="mp-btn" id="mp-ai-toggle">电脑凑数：要</button>
+      </div>
+      <div id="mp-lobby">
+        <div class="mp-row">
+          <button type="button" class="mp-btn warm" id="mp-create">建个新屋</button>
+          <input class="mp-inp short" id="mp-code" maxlength="5" inputmode="numeric" placeholder="填四位屋号" />
+          <button type="button" class="mp-btn primary" id="mp-join-code">进屋</button>
+          <button type="button" class="mp-btn" id="mp-refresh">刷新屋子</button>
+        </div>
+        <div class="mp-rooms" id="mp-rooms">
+          <div class="mp-empty">现在还没人建屋，点建个新屋喊人进来</div>
+        </div>
+      </div>
+      <div id="mp-room" class="hidden">
+        <div class="mp-row" style="justify-content:space-between">
+          <div class="mp-room-meta" id="mp-room-info"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="mp-btn" id="mp-room-ai">电脑凑数：要</button>
+            <button type="button" class="mp-btn primary" id="mp-ready">准备好了</button>
+            <button type="button" class="mp-btn warm hidden" id="mp-go">全员发车</button>
+            <button type="button" class="mp-btn" id="mp-leave">退屋</button>
+          </div>
+        </div>
+        <div class="mp-players" id="mp-players"></div>
+        <div class="tip" id="mp-room-tip"></div>
+      </div>
+      <div class="mp-err hidden" id="mp-err"></div>
+    </div>
+    <div class="glass card" style="grid-column:1/-1">
+      <div class="keyhead">
+        <h3>键位设置</h3>
+        <button type="button" class="kreset" id="reset-keys-menu">恢复默认</button>
+      </div>
+      <div class="keygrid" id="keygrid-menu"></div>
+      <div class="tip">玩法窍门：漂移攒气满格得一个大喷，松开漂移摆正车头瞬间点向前或小喷键就是小喷，小喷接大喷就是连喷；向左或向右捣乱有短暂起手需要提前预判，挨着对手出手能把人弹开，撞到围栏会变慢，卡准最佳距离能直接重创甩飞并撞墙打晕，两边同时出手则会互相撞开。</div>
+    </div>
+  </div>
+  <button class="go" id="start">开始比赛</button>
+  <div class="mlinks"><a href="https://github.com/WhatA-Shame/maggot-speed" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>GitHub 开源仓库</a></div>
+  <div class="foot">非官方同人作品，致敬 QQ飞车。所有模型、贴图、音乐均为程序实时生成。</div>
+</div>
+
+<div id="loading" class="screen hidden"><div style="font-size:20px;font-weight:800;letter-spacing:3px" id="loadtxt">正在生成赛道…</div><div class="bar"><i></i></div></div>
+
+<div id="pause" class="screen hidden">
+  <div class="glass box">
+    <h2>暂停</h2>
+    <div class="btns">
+      <button class="go" id="resume">继续比赛</button>
+      <button class="go sec" id="pause-keys-btn">键位设置</button>
+      <button class="go sec" id="restart">重新开始</button>
+      <button class="go sec" id="quit">返回大厅</button>
+    </div>
+    <div id="pause-keywrap" class="hidden">
+      <div class="keyhead">
+        <h3>键位设置</h3>
+        <button type="button" class="kreset" id="reset-keys-pause">恢复默认</button>
+      </div>
+      <div class="keygrid" id="keygrid-pause"></div>
+    </div>
+  </div>
+</div>
+
+<div id="result" class="screen hidden">
+  <div class="glass box">
+    <h2 id="resTitle">比赛结束</h2>
+    <div class="stats" id="resStats"></div>
+    <table class="res"><thead><tr><th>名次</th><th>车手</th><th>总时间</th><th>最佳单圈</th></tr></thead><tbody id="resBody"></tbody></table>
+    <div class="btns">
+      <button class="go" id="again">再来一局</button>
+      <button class="go sec" id="back">返回大厅</button>
+    </div>
+  </div>
+</div>
+<script src="game_bundle.js?v=4"></script></body></html>

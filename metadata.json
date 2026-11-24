@@ -1,0 +1,8 @@
+{
+  "name": "区区飞车",
+  "description": "区区飞车 · 奇行种角色竞速游戏与三维动作工坊",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

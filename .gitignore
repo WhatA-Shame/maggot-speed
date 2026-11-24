@@ -1,0 +1,23 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# 本地备份与临时工作目录
+_backup_*/
+_scratch/
+_doodles/
+_temp-doodle/
+_incoming_*/
+%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3/
+
+# AI Studio / 智能体本地数据
+.aistudio/
+.workbuddy-ai/
+
+# 素材压缩包
+*.zip

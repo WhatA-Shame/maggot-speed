@@ -1,0 +1,2657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>涂鸦形态识别 · 骨架绑定 Demo</title>
+<style>
+:root{
+  --bg:#f2f5f8; --panel:#ffffff; --line:#dbe3ec; --ink:#1f2a44; --sub:#68778c;
+  --accent:#2f7fd8; --good:#2f9e5e; --warn:#e08a1e; --bad:#d33a2f;
+  --grid:#e3ebf3; --paper:#fbfcfd;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:14px/1.5 "PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1.5px solid var(--line);
+  border-radius:9px;padding:7px 12px;cursor:pointer;transition:.12s;white-space:nowrap}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button:active{transform:scale(.97)}
+button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.08);color:#fff}
+
+#top{display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--panel);
+  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+#top h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.2px}
+#top .tag{font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:20px;padding:2px 9px}
+#top .spacer{flex:1}
+
+#main{display:grid;grid-template-columns:minmax(360px,440px) 1fr;gap:16px;padding:16px;align-items:start;max-width:1560px;margin:0 auto}
+@media(max-width:1080px){#main{grid-template-columns:1fr}}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:12.5px;margin:0 0 10px;color:var(--sub);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+
+/* ---- 画板 ---- */
+#padWrap{position:relative}
+#pad{display:block;width:100%;aspect-ratio:1/1;border-radius:11px;cursor:crosshair;touch-action:none;
+  background-color:var(--paper);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:8.333% 8.333%;border:1.5px solid var(--line)}
+#padHint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  pointer-events:none;color:#a9b6c6;font-size:15px;text-align:center;padding:30px}
+#padHint.hide{display:none}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--line);cursor:pointer;padding:0}
+.sw.on{box-shadow:0 0 0 2px var(--ink)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.presets button{font-size:12.5px;padding:5px 9px}
+
+/* ---- 识别结果 ---- */
+#verdict{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+#verdict .name{font-size:26px;font-weight:800;letter-spacing:-.5px}
+#verdict .pct{font-size:13px;color:var(--sub)}
+#candList{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.cand{display:grid;grid-template-columns:1fr 74px 44px;gap:8px;align-items:center;
+  padding:6px 8px;border-radius:8px;cursor:pointer;border:1.5px solid transparent}
+.cand:hover{background:#f4f8fd;border-color:#d6e6f8}
+.cand.win{background:#eef6ff;border-color:#bcd9f7}
+.cand .lb{font-size:13.5px;font-weight:600}
+.cand .bar{height:7px;border-radius:4px;background:#eef2f7;overflow:hidden}
+.cand .bar i{display:block;height:100%;border-radius:4px;background:var(--accent);transition:width .25s}
+.cand .v{font-size:12px;color:var(--sub);text-align:right;font-variant-numeric:tabular-nums}
+
+/* ---- 特征 ---- */
+#featTable{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12.5px}
+#featTable .k{color:var(--sub);white-space:nowrap}
+#featTable .v{font-variant-numeric:tabular-nums;font-weight:600}
+#featTable .v.hit{color:var(--accent)}
+#why{margin-top:12px;font-size:12.5px;color:var(--sub);line-height:1.65}
+#why b{color:var(--ink)}
+
+/* ---- 骨架 / 3D ---- */
+#skelCv{display:block;width:100%;aspect-ratio:1/1;border-radius:11px;background:var(--paper);border:1.5px solid var(--line)}
+#viewWrap{position:relative;border-radius:11px;overflow:hidden;background:linear-gradient(#eaf1f8,#dde7f1)}
+#view{display:block;width:100%;height:340px;cursor:grab}
+#view:active{cursor:grabbing}
+#viewBadge{position:absolute;left:10px;top:10px;font-size:11.5px;color:var(--sub);background:rgba(255,255,255,.8);
+  border-radius:6px;padding:3px 8px;pointer-events:none}
+.row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actbar{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.actbar button{font-size:12px;padding:4px 8px;border-radius:8px;border-width:1.2px}
+.hintline{font-size:12px;color:var(--sub);margin-top:8px}
+.mem{font-size:12px;color:var(--sub)}
+.mem b{color:var(--accent)}
+</style>
+</head>
+<body>
+
+<div id="top">
+  <h1>涂鸦形态识别 · 骨架绑定</h1>
+  <span class="tag">17 类形态</span>
+  <span class="tag" id="tagRule">规则分类器</span>
+  <div class="spacer"></div>
+  <span class="mem">记忆样本 <b id="memN">0</b></span>
+  <button id="btnMemClear" style="font-size:12px;padding:5px 9px">清空记忆</button>
+</div>
+
+<div id="main">
+
+  <!-- 左：画板 -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <h2>画板</h2>
+      <div id="padWrap">
+        <canvas id="pad" width="512" height="512"></canvas>
+        <div id="padHint">在这里画任何东西<br><span style="font-size:12.5px">线条会自动识别成形态类别</span></div>
+      </div>
+      <div class="tools">
+        <button id="tPen" class="on">笔</button>
+        <button id="tEraser">橡皮</button>
+        <button id="tClear">清空</button>
+        <div style="width:1px;background:var(--line);margin:2px 2px"></div>
+        <div id="colors" style="display:flex;gap:7px;align-items:center"></div>
+      </div>
+      <div class="presets" id="presets"></div>
+    </div>
+
+    <div class="card">
+      <h2>提取的骨架</h2>
+      <canvas id="skelCv" width="512" height="512"></canvas>
+      <div class="hintline" id="skelInfo">—</div>
+    </div>
+  </div>
+
+  <!-- 右：结果 -->
+  <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+
+    <div class="card">
+      <h2>① 视图判定（先定朝向，再定形态）</h2>
+      <div id="viewVerdict">—</div>
+      <div class="row2" style="margin-top:10px">
+        <button id="vAuto" class="on">自动</button>
+        <button id="vFront">正面</button>
+        <button id="vSide">侧面</button>
+      </div>
+      <div class="hintline">
+        <b>平面骨架只能在画面平面里转骨头</b>：正视图能左右摆（像企鹅扇翅），
+        做不了前后摆的走路；侧视图才做得出走路、跑步、跳跃。
+        所以先定玩法镜头，再定画哪个视图 —— 别指望分类器两头兼顾。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>② 形态识别（点击可纠正）</h2>
+      <div id="verdict"><span class="name" id="vName">—</span><span class="pct" id="vPct"></span></div>
+      <div id="candList"></div>
+      <div class="hintline">纠正过的样本会记进本地记忆，下次相似画法会被拉向这个类别。</div>
+    </div>
+
+    <div class="card">
+      <h2>3D 预览 · 膨胀 + 蒙皮</h2>
+      <div id="viewWrap">
+        <canvas id="view"></canvas>
+        <div id="viewBadge">拖动旋转</div>
+      </div>
+      <div class="row2" style="margin-top:10px">
+        <button id="bBones">显示骨骼</button>
+        <button id="bSpin" class="on">自动旋转</button>
+        <button id="bActAuto" class="on">动作轮播</button>
+      </div>
+      <div id="actBar" class="actbar"></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:11px">
+        <span style="font-size:12.5px;color:var(--sub);white-space:nowrap">膨胀厚度</span>
+        <input id="thick" type="range" min="0.2" max="1.3" step="0.05" value="0.85"
+               style="flex:1;accent-color:var(--accent)">
+        <span id="thickV" style="font-size:12px;color:var(--sub);width:32px;text-align:right;font-variant-numeric:tabular-nums">0.85</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>特征读数（判定依据）</h2>
+      <div id="featTable"></div>
+      <div id="why"></div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => v<a?a:(v>b?b:v);
+const clamp01 = v => clamp(v,0,1);
+const DEG = Math.PI/180;
+
+/* =========================================================
+   0. 常量
+   ========================================================= */
+const DRAW = 512;        // 画板分辨率
+const ANA  = 160;        // 分析栅格分辨率
+const CHAR_H = 2.0;      // 角色在世界里的高度
+const PEN_W = 22;        // 默认笔宽
+const ERASER_W = 40;
+
+// 16 类形态
+const CLASSES = [
+  {id:'sphere',   name:'圆球形'},
+  {id:'cylinder', name:'圆柱形'},
+  {id:'wheel4',   name:'四轮形'},
+  {id:'wheel2',   name:'双轮形'},
+  {id:'moto',     name:'摩托形'},
+  {id:'frog',     name:'蛙形'},
+  {id:'horse',    name:'马形'},
+  {id:'longleg',  name:'长腿形'},
+  {id:'longarm',  name:'长臂形'},
+  {id:'human',    name:'人形'},
+  {id:'wing',     name:'翅膀形'},
+  {id:'slime',    name:'史莱姆形'},
+  {id:'head',     name:'人头形'},
+  {id:'worm',     name:'蠕动形'},
+  {id:'multileg', name:'多足形'},
+  {id:'weapon',   name:'持械形'},
+  // 精灵形：认不出来的"断手短腿"角色统一做成可爱小精灵放滑板上。
+  // 它不是靠特征"像精灵"来认的，而是兜底 —— 谁都不像的时候归它。
+  {id:'sprite',   name:'精灵形'},
+];
+const CNAME = {}; CLASSES.forEach(c => CNAME[c.id] = c.name);
+
+/* =========================================================
+   1. 画板
+   ========================================================= */
+const pad = $('#pad');
+const pctx = pad.getContext('2d', {willReadFrequently:true});
+let ink = '#1f2a44';
+let tool = 'pen';
+let drawing = false, lastPt = null;
+let hasInk = false;
+
+function padPos(e){
+  const r = pad.getBoundingClientRect();
+  return {
+    x:(e.clientX - r.left) * (DRAW / r.width),
+    y:(e.clientY - r.top)  * (DRAW / r.height)
+  };
+}
+
+pad.addEventListener('pointerdown', e => {
+  pad.setPointerCapture(e.pointerId);
+  drawing = true;
+  lastPt = padPos(e);
+  pctx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+  pctx.fillStyle = ink;
+  pctx.beginPath();
+  pctx.arc(lastPt.x, lastPt.y, (tool==='eraser'?ERASER_W:PEN_W)/2, 0, 7);
+  pctx.fill();
+  if (tool === 'pen') hasInk = true;
+  $('#padHint').classList.add('hide');
+  scheduleAnalyze();
+});
+pad.addEventListener('pointermove', e => {
+  if (!drawing) return;
+  const p = padPos(e);
+  pctx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+  pctx.strokeStyle = ink;
+  pctx.lineWidth = tool === 'eraser' ? ERASER_W : PEN_W;
+  pctx.lineCap = 'round';
+  pctx.lineJoin = 'round';
+  pctx.beginPath();
+  pctx.moveTo(lastPt.x, lastPt.y);
+  pctx.lineTo(p.x, p.y);
+  pctx.stroke();
+  lastPt = p;
+  scheduleAnalyze();
+});
+function endStroke(){ if(drawing){ drawing = false; scheduleAnalyze(true); } }
+pad.addEventListener('pointerup', endStroke);
+pad.addEventListener('pointercancel', endStroke);
+
+// 颜色
+const COLORS = ['#1f2a44','#d33a2f','#f08a24','#f5cf1f','#3aa556','#2f7fd8','#f28cb8','#ffffff'];
+const colorsEl = $('#colors');
+COLORS.forEach((c,i) => {
+  const b = document.createElement('button');
+  b.className = 'sw' + (i===0?' on':'');
+  b.style.background = c;
+  b.onclick = () => {
+    ink = c;
+    colorsEl.querySelectorAll('.sw').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    tool = 'pen'; $('#tPen').classList.add('on'); $('#tEraser').classList.remove('on');
+  };
+  colorsEl.appendChild(b);
+});
+$('#tPen').onclick = () => { tool='pen'; $('#tPen').classList.add('on'); $('#tEraser').classList.remove('on'); };
+$('#tEraser').onclick = () => { tool='eraser'; $('#tEraser').classList.add('on'); $('#tPen').classList.remove('on'); };
+$('#tClear').onclick = () => {
+  pctx.globalCompositeOperation = 'source-over';
+  pctx.clearRect(0,0,DRAW,DRAW);
+  hasInk = false;
+  $('#padHint').classList.remove('hide');
+  resetPanels();
+};
+
+/* ---- 预设涂鸦 ---- */
+function clearPad(){
+  pctx.globalCompositeOperation = 'source-over';
+  pctx.clearRect(0,0,DRAW,DRAW);
+}
+function tline(pts,w,col){
+  pctx.globalCompositeOperation = 'source-over';
+  pctx.strokeStyle = col||'#1f2a44'; pctx.lineWidth = w; pctx.lineCap='round'; pctx.lineJoin='round';
+  pctx.beginPath(); pctx.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length;i++) pctx.lineTo(pts[i][0],pts[i][1]);
+  pctx.stroke();
+}
+function tblob(x,y,rx,ry,col){
+  pctx.globalCompositeOperation = 'source-over';
+  pctx.fillStyle = col||'#1f2a44';
+  pctx.beginPath(); pctx.ellipse(x,y,rx,ry,0,0,7); pctx.fill();
+}
+function tring(x,y,r,w,col){
+  pctx.globalCompositeOperation = 'source-over';
+  pctx.strokeStyle = col||'#1f2a44'; pctx.lineWidth = w;
+  pctx.beginPath(); pctx.arc(x,y,r,0,7); pctx.stroke();
+}
+
+const PRESETS = {
+  '人形': () => {
+    tblob(256,105,44,48);
+    tblob(256,248,52,80);
+    tline([[212,208],[148,296]],30);
+    tline([[300,208],[364,296]],30);
+    tline([[232,318],[212,452]],32);
+    tline([[280,318],[300,452]],32);
+  },
+  '四轮车': () => {
+    tblob(256,206,168,62);
+    tline([[96,258],[416,258]],16);
+    [128,214,300,386].forEach(x => tring(x,320,40,16));
+    tline([[128,320],[128,262]],14);
+    tline([[214,320],[214,262]],14);
+    tline([[300,320],[300,262]],14);
+    tline([[386,320],[386,262]],14);
+  },
+  '史莱姆': () => {
+    pctx.globalCompositeOperation='source-over';
+    pctx.fillStyle='#1f2a44';
+    pctx.beginPath();
+    pctx.moveTo(120,404);
+    pctx.bezierCurveTo(112,250, 176,148, 256,148);
+    pctx.bezierCurveTo(336,148, 400,250, 392,404);
+    pctx.closePath();
+    pctx.fill();
+  },
+  '蠕动虫': () => {
+    const pts=[];
+    for(let i=0;i<=40;i++){
+      const t=i/40, x=80+t*352, y=290+Math.sin(t*Math.PI*2.4)*58;
+      pts.push([x,y]);
+    }
+    tline(pts,44);
+  },
+  '蛙形': () => {
+    tblob(256,286,124,68);
+    tblob(198,214,30,28);
+    tblob(314,214,30,28);
+    tline([[176,308],[86,384]],30);
+    tline([[336,308],[426,384]],30);
+    tline([[198,330],[150,432]],30);
+    tline([[314,330],[362,432]],30);
+  },
+  '自行车': () => {
+    tring(158,332,62,17);
+    tring(354,332,62,17);
+    tline([[158,332],[256,232],[354,332]],15);
+    tline([[256,232],[256,190]],15);
+    tline([[256,232],[212,332]],15);
+    tline([[196,186],[262,186]],15);
+  }
+};
+
+const presetsEl = $('#presets');
+Object.keys(PRESETS).forEach(k => {
+  const b = document.createElement('button');
+  b.textContent = k;
+  b.onclick = () => {
+    clearPad();
+    PRESETS[k]();
+    hasInk = true;
+    $('#padHint').classList.add('hide');
+    scheduleAnalyze(true);
+  };
+  presetsEl.appendChild(b);
+});
+
+/* =========================================================
+   2. 图像处理（全部在 ANA×ANA 栅格上）
+   ========================================================= */
+const NB8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+
+function alphaMask(res){
+  const c = document.createElement('canvas');
+  c.width = c.height = res;
+  const g = c.getContext('2d', {willReadFrequently:true});
+  g.drawImage(pad, 0, 0, res, res);
+  const d = g.getImageData(0,0,res,res).data;
+  const m = new Uint8Array(res*res);
+  for (let i=0;i<m.length;i++) m[i] = d[i*4+3] > 40 ? 1 : 0;
+  c.width = c.height = 0;
+  return m;
+}
+
+function dilate(m,W,H){
+  const o = new Uint8Array(W*H);
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+    const i = y*W+x;
+    if (m[i]){ o[i]=1; continue; }
+    for (let k=0;k<8;k++){
+      const xx = x+NB8[k][0], yy = y+NB8[k][1];
+      if (xx>=0 && yy>=0 && xx<W && yy<H && m[yy*W+xx]){ o[i]=1; break; }
+    }
+  }
+  return o;
+}
+
+function floodOutside(m,W,H){
+  const out = new Uint8Array(W*H);
+  const q = new Int32Array(W*H);
+  let h=0,t=0;
+  const push = i => { if (!m[i] && !out[i]){ out[i]=1; q[t++]=i; } };
+  for (let x=0;x<W;x++){ push(x); push((H-1)*W+x); }
+  for (let y=0;y<H;y++){ push(y*W); push(y*W+W-1); }
+  while (h<t){
+    const i = q[h++], x = i%W, y = (i/W)|0;
+    for (let k=0;k<8;k++){
+      const xx=x+NB8[k][0], yy=y+NB8[k][1];
+      if (xx>=0 && yy>=0 && xx<W && yy<H) push(yy*W+xx);
+    }
+  }
+  return out;
+}
+
+function labelComponents(m,W,H){
+  const lab = new Int32Array(W*H).fill(-1);
+  const q = new Int32Array(W*H);
+  const comps = [];
+  let id = 0;
+  for (let s=0;s<W*H;s++){
+    if (!m[s] || lab[s] >= 0) continue;
+    let h=0,t=0;
+    q[t++] = s; lab[s] = id;
+    const px = [];
+    while (h<t){
+      const i = q[h++]; px.push(i);
+      const x = i%W, y = (i/W)|0;
+      for (let k=0;k<8;k++){
+        const xx=x+NB8[k][0], yy=y+NB8[k][1];
+        if (xx<0||yy<0||xx>=W||yy>=H) continue;
+        const j = yy*W+xx;
+        if (m[j] && lab[j] < 0){ lab[j]=id; q[t++]=j; }
+      }
+    }
+    comps.push(px); id++;
+  }
+  return {lab, comps};
+}
+
+// 原始笔迹里的封闭空腔（画出来的圆环 → 1 个洞）
+function countHoles(m0,W,H){
+  const bg = new Uint8Array(W*H);
+  for (let i=0;i<W*H;i++) bg[i] = m0[i] ? 0 : 1;
+  const {comps} = labelComponents(bg,W,H);
+  const areas = [];
+  for (const px of comps){
+    let touch = false;
+    for (const i of px){
+      const x = i%W, y = (i/W)|0;
+      if (x===0||y===0||x===W-1||y===H-1){ touch = true; break; }
+    }
+    if (!touch) areas.push(px.length);
+  }
+  return areas.sort((a,b)=>b-a);
+}
+
+// 倒角距离变换（两遍扫描）：正交步代价 1，对角步代价 √2。
+// 注意不能用 8 邻域 BFS 每步代价都算 1 —— 那是切比雪夫距离(L∞)，
+// 圆盘中心到边缘斜着走只要 R/√2 步，局部半径会被低估约 26%，形状全都偏扁。
+function distanceTransform(m,W,H){
+  const INF = 1e9;
+  const d = new Float32Array(W*H);
+  for (let i=0;i<W*H;i++) d[i] = m[i] ? INF : 0;
+  const S2 = Math.SQRT2;
+
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+    const i = y*W+x;
+    let v = d[i];
+    if (v === 0) continue;
+    if (x > 0)          v = Math.min(v, d[i-1] + 1);
+    if (y > 0){
+      v = Math.min(v, d[i-W] + 1);
+      if (x > 0)        v = Math.min(v, d[i-W-1] + S2);
+      if (x < W-1)      v = Math.min(v, d[i-W+1] + S2);
+    }
+    d[i] = v;
+  }
+  for (let y=H-1;y>=0;y--) for (let x=W-1;x>=0;x--){
+    const i = y*W+x;
+    let v = d[i];
+    if (v === 0) continue;
+    if (x < W-1)        v = Math.min(v, d[i+1] + 1);
+    if (y < H-1){
+      v = Math.min(v, d[i+W] + 1);
+      if (x < W-1)      v = Math.min(v, d[i+W+1] + S2);
+      if (x > 0)        v = Math.min(v, d[i+W-1] + S2);
+    }
+    d[i] = v;
+  }
+  return d;
+}
+
+// 内切球半径场：每个点取"包含它的最大内切圆"的半径。
+// 做法是沿骨架（中轴）逐个盖章，写最大值。
+// 有了它，厚度就能按"该处最粗能鼓多厚"来定，
+// 细肢体自动是细圆管、胖身体自动是椭球，而不是一刀切的平板。
+function medialRadius(mask,dist,W,H){
+  const sk = thin(mask,W,H);
+  const R = new Float32Array(W*H);
+  for (let i=0;i<W*H;i++){
+    if (!sk[i]) continue;
+    const r = dist[i];
+    if (r < 0.5) continue;
+    const cx = i%W, cy = (i/W)|0;
+    const ri = Math.ceil(r), r2 = r*r;
+    for (let y=Math.max(0,cy-ri); y<=Math.min(H-1,cy+ri); y++){
+      const dy = y-cy;
+      for (let x=Math.max(0,cx-ri); x<=Math.min(W-1,cx+ri); x++){
+        const dx = x-cx;
+        if (dx*dx + dy*dy > r2) continue;
+        const j = y*W+x;
+        if (r > R[j]) R[j] = r;
+      }
+    }
+  }
+  // 骨架毛刺（r<0.5）没盖章，用 dist 兜底，保证 R >= d
+  for (let i=0;i<W*H;i++) if (mask[i] && R[i] < dist[i]) R[i] = dist[i];
+  return R;
+}
+
+// Zhang-Suen 细线化
+function thin(m,W,H){
+  const img = m.slice();
+  const del = [];
+  let changed = true;
+  while (changed){
+    changed = false;
+    for (let pass=0; pass<2; pass++){
+      del.length = 0;
+      for (let y=1;y<H-1;y++) for (let x=1;x<W-1;x++){
+        const i = y*W+x;
+        if (!img[i]) continue;
+        const p2=img[i-W], p3=img[i-W+1], p4=img[i+1], p5=img[i+W+1],
+              p6=img[i+W], p7=img[i+W-1], p8=img[i-1], p9=img[i-W-1];
+        const B = p2+p3+p4+p5+p6+p7+p8+p9;
+        if (B<2 || B>6) continue;
+        const A = (1-p2)*p3 + (1-p3)*p4 + (1-p4)*p5 + (1-p5)*p6
+                + (1-p6)*p7 + (1-p7)*p8 + (1-p8)*p9 + (1-p9)*p2;
+        if (A !== 1) continue;
+        if (pass===0){ if (p2*p4*p6 || p4*p6*p8) continue; }
+        else         { if (p2*p4*p8 || p2*p6*p8) continue; }
+        del.push(i);
+      }
+      for (const i of del) img[i] = 0;
+      if (del.length) changed = true;
+    }
+  }
+  return img;
+}
+
+function perimeter(m,W,H){
+  let p = 0;
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+    const i = y*W+x;
+    if (!m[i]) continue;
+    if (x===0||y===0||x===W-1||y===H-1 || !m[i-1]||!m[i+1]||!m[i-W]||!m[i+W]) p++;
+  }
+  return p;
+}
+
+function convexArea(m,W,H){
+  const pts = [];
+  for (let y=0;y<H;y+=2) for (let x=0;x<W;x+=2){
+    const i = y*W+x;
+    if (!m[i]) continue;
+    if (x===0||y===0||x===W-1||y===H-1 || !m[i-1]||!m[i+1]||!m[i-W]||!m[i+W]) pts.push([x,y]);
+  }
+  if (pts.length < 3) return 0;
+  pts.sort((a,b)=> a[0]-b[0] || a[1]-b[1]);
+  const cross = (o,a,b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const lo = [], up = [];
+  for (const p of pts){
+    while (lo.length>=2 && cross(lo[lo.length-2], lo[lo.length-1], p) <= 0) lo.pop();
+    lo.push(p);
+  }
+  for (let i=pts.length-1;i>=0;i--){
+    const p = pts[i];
+    while (up.length>=2 && cross(up[up.length-2], up[up.length-1], p) <= 0) up.pop();
+    up.push(p);
+  }
+  const h = lo.slice(0,-1).concat(up.slice(0,-1));
+  let a = 0;
+  for (let i=0;i<h.length;i++){
+    const j = (i+1)%h.length;
+    a += h[i][0]*h[j][1] - h[j][0]*h[i][1];
+  }
+  return Math.abs(a)/2;
+}
+
+function symmetryScore(m,W,H,x0,x1){
+  let inter = 0, uni = 0;
+  for (let y=0;y<H;y++) for (let x=x0;x<=x1;x++){
+    const mx = x1 - (x - x0);
+    const a = m[y*W+x], b = m[y*W+mx];
+    if (a||b){ uni++; if (a&&b) inter++; }
+  }
+  return uni ? inter/uni : 0;
+}
+
+// 底边轮廓上的"下垂凸起"数量 —— 轮子就是这么数出来的
+function bottomLobes(m,W,H,x0,x1,y0,y1){
+  const prof = [];
+  for (let x=x0;x<=x1;x++){
+    let my = -1;
+    for (let y=y1;y>=y0;y--) if (m[y*W+x]){ my = y; break; }
+    prof.push(my);
+  }
+  if (prof.length < 8) return 0;
+  const K = 3;
+  const sm = prof.map((v,i) => {
+    let s=0,n=0;
+    for (let j=Math.max(0,i-K);j<=Math.min(prof.length-1,i+K);j++){
+      if (prof[j] >= 0){ s += prof[j]; n++; }
+    }
+    return n ? s/n : -1;
+  });
+  const valid = sm.filter(v=>v>=0).sort((a,b)=>a-b);
+  if (!valid.length) return 0;
+  const med = valid[Math.floor(valid.length*0.5)];
+  const prom = (y1-y0)*0.07;
+  let n = 0, lastPeak = -99;
+  for (let i=1;i<sm.length-1;i++){
+    if (sm[i] < med + prom) continue;
+    if (sm[i] >= sm[i-1] && sm[i] > sm[i+1] && i-lastPeak > 4){ n++; lastPeak = i; }
+  }
+  return n;
+}
+
+// 触地数：在底边往上一点横扫一条线，数有几段连续墨迹
+// 四个轮子→4，两条腿→2，一整块→1。比轮廓凸起稳得多
+function groundContacts(m,W,H,x0,x1,y0,y1){
+  const hh = y1-y0+1;
+  const off = Math.max(2, Math.round(hh*0.06));
+  let best = 0;
+  for (let k=0;k<3;k++){
+    const yb = clamp(y1 - off + k, 0, H-1);
+    let runs = 0, prev = 0;
+    for (let x=x0;x<=x1;x++){
+      const v = m[yb*W+x] ? 1 : 0;
+      if (v && !prev) runs++;
+      prev = v;
+    }
+    if (runs > best) best = runs;
+  }
+  return best;
+}
+
+/* =========================================================
+   3. 骨架树
+   ========================================================= */
+function skeletonTree(sk,dist,W,H,cx,cy){
+  const idx = [], map = new Int32Array(W*H).fill(-1);
+  for (let i=0;i<W*H;i++) if (sk[i]){ map[i] = idx.length; idx.push(i); }
+  const n = idx.length;
+  if (!n) return null;
+
+  const adj = new Array(n);
+  for (let k=0;k<n;k++) adj[k] = [];
+  for (let k=0;k<n;k++){
+    const i = idx[k], x = i%W, y = (i/W)|0;
+    for (let q=0;q<8;q++){
+      const xx=x+NB8[q][0], yy=y+NB8[q][1];
+      if (xx<0||yy<0||xx>=W||yy>=H) continue;
+      const j = map[yy*W+xx];
+      if (j >= 0) adj[k].push(j);
+    }
+  }
+
+  // 根：离重心最近的骨架点
+  let root = 0, bd = Infinity;
+  for (let k=0;k<n;k++){
+    const i = idx[k], x = i%W, y = (i/W)|0;
+    const d = (x-cx)*(x-cx) + (y-cy)*(y-cy);
+    if (d < bd){ bd = d; root = k; }
+  }
+
+  // BFS 建树
+  const par = new Int32Array(n).fill(-2);
+  const order = [root];
+  par[root] = -1;
+  for (let h=0;h<order.length;h++){
+    const u = order[h];
+    for (const v of adj[u]) if (par[v] === -2){ par[v] = u; order.push(v); }
+  }
+
+  const hgt = new Int32Array(n);
+  for (let h=order.length-1;h>0;h--){
+    const u = order[h];
+    if (hgt[u]+1 > hgt[par[u]]) hgt[par[u]] = hgt[u]+1;
+  }
+
+  const kids = new Array(n);
+  for (let k=0;k<n;k++) kids[k] = [];
+  for (let h=1;h<order.length;h++) kids[par[order[h]]].push(order[h]);
+
+  // 剪掉细线化产生的短毛刺
+  const spur = Math.max(3, Math.round(Math.min(W,H)*0.035));
+  const keep = new Uint8Array(n).fill(1);
+  for (const u of order){
+    if (kids[u].length > 1){
+      for (const c of kids[u]) if (hgt[c]+1 < spur) keep[c] = 0;
+    }
+  }
+  for (const u of order){
+    if (!keep[u]) for (const c of kids[u]) keep[c] = 0;
+  }
+
+  const kk = new Array(n);
+  for (let k=0;k<n;k++) kk[k] = [];
+  for (let h=1;h<order.length;h++){
+    const u = order[h];
+    if (keep[u] && keep[par[u]]) kk[par[u]].push(u);
+  }
+
+  // 沿骨架按固定间隔放关节，分叉点和末端必放
+  const step = clamp(Math.round(Math.max(W,H)*0.085), 5, 16);
+  const J = [{x: idx[root]%W, y: (idx[root]/W)|0, par:-1, pix: idx[root]}];
+  const stack = [[root, 0]];
+  let guard = 0;
+  while (stack.length && guard++ < 4000){
+    const top = stack.pop();
+    const p0 = top[0], j = top[1];
+    for (const c of kk[p0]){
+      let p = c, len = 1;
+      while (kk[p].length === 1 && len < step){ p = kk[p][0]; len++; }
+      if (kk[p].length === 0 && len < 3) continue;
+      if (J.length > 56) continue;
+      const nj = J.length;
+      J.push({x: idx[p]%W, y: (idx[p]/W)|0, par: j, pix: idx[p]});
+      stack.push([p, nj]);
+    }
+  }
+
+  // 半径 + 末端标记
+  const nchild = new Int32Array(J.length);
+  for (let j=1;j<J.length;j++) nchild[J[j].par]++;
+  for (let j=0;j<J.length;j++){
+    const d = dist[J[j].pix];
+    J[j].rad = Math.max(1.5, d);
+    J[j].leaf = (j > 0 && nchild[j] === 0);
+  }
+
+  // 末端链（从末端走到最近的分叉点/根）
+  const chains = [];
+  for (let j=1;j<J.length;j++){
+    if (nchild[j] !== 0) continue;
+    const joints = [j];
+    let p = J[j].par;
+    while (p > 0 && nchild[p] === 1){ joints.unshift(p); p = J[p].par; }
+    let len = 0;
+    let prev = J[p];
+    for (const q of joints){
+      len += Math.hypot(J[q].x-prev.x, J[q].y-prev.y);
+      prev = J[q];
+    }
+    const tip = J[j];
+    let dx = tip.x - J[p].x, dy = tip.y - J[p].y;
+    const L = Math.hypot(dx,dy) || 1;
+    chains.push({pivot:p, joints, len, straight:L, dx:dx/L, dy:dy/L});
+  }
+
+  // 骨架总长
+  let skelLen = 0;
+  for (let j=1;j<J.length;j++){
+    skelLen += Math.hypot(J[j].x-J[J[j].par].x, J[j].y-J[J[j].par].y);
+  }
+
+  return {J, chains, skelLen, nLeaf: chains.length};
+}
+
+/* =========================================================
+   4. 特征提取
+   ========================================================= */
+function gauss(v,mu,sg){
+  const d = (v-mu)/sg;
+  return Math.exp(-0.5*d*d);
+}
+function band(v,a,b,s){
+  if (v >= a && v <= b) return 1;
+  const d = v < a ? a-v : v-b;
+  const w = clamp((s===undefined?0.12:s) * Math.max(b-a, 0.2), 0.08, 0.6);
+  return Math.exp(-0.5*(d/w)*(d/w));
+}
+
+function computeFeatures(ctx){
+  const {W,H,main,dist,tree,bx0,by0,bx1,by1,holeAreas,cx,cy,compCount,m0} = ctx;
+  const bw = bx1-bx0+1, bh = by1-by0+1;
+  const diag = Math.hypot(bw,bh) || 1;
+  let area = 0;
+  for (let i=0;i<W*H;i++) area += main[i];
+
+  const F = {};
+  F.holes = holeAreas.length;
+  F.logAspect = Math.log(bw/bh);
+  F.aspect = bw/bh;
+  const per = perimeter(main,W,H) || 1;
+  F.circ = clamp01(4*Math.PI*area/(per*per));
+  const ca = convexArea(main,W,H);
+  F.solid = ca > 0 ? clamp01(area/ca) : 1;
+  F.rect = clamp01(area/(bw*bh));
+  F.sym = symmetryScore(main,W,H,bx0,bx1);
+  // 底部凸起必须在"没被填平"的蒙版上数：填充会把轮子之间的窄缝糊死
+  F.lobes = m0 ? bottomLobes(dilate(m0,W,H),W,H,bx0,bx1,by0,by1) : 0;
+  F.contacts = groundContacts(main,W,H,bx0,bx1,by0,by1);
+  F.topHeavy = clamp((cy - (by0+by1)/2)/bh, -1, 1);
+  F.comps = compCount;
+  F.elong = Math.abs(F.logAspect);
+
+  const bigHole = holeAreas.length ? holeAreas[0]/(bw*bh) : 0;
+  F.bigHole = clamp01(bigHole);
+
+  // 骨架相关
+  if (tree){
+    // 细线化会在轮廓起伏处产生短毛刺，只有足够长的末端链才算真正的"肢体"
+    const minChain = 0.13 * diag;
+    const rc = tree.chains.filter(c => c.len >= minChain);
+    F.limbsAll = tree.chains.length;
+    F.limbs = rc.length;
+
+    // 弯曲度：最长末端链的 弧长/直线距离（直线肢体≈1，波浪虫明显>1）
+    let best = null;
+    for (const c of tree.chains) if (!best || c.len > best.len) best = c;
+    F.tort = best ? clamp(best.len / (best.straight || 1), 0, 4) : 1;
+    F.skelRatio = tree.skelLen / diag;
+
+    const lens = rc.map(c => c.len);
+    const lmax = lens.length ? Math.max.apply(null,lens) : 0;
+    const lmean = lens.length ? lens.reduce((a,b)=>a+b,0)/lens.length : 0;
+    F.limbMax = clamp01(lmax/diag);
+    F.limbMean = lmean/diag;
+    F.limbSpread = lmean > 1e-6 ? lmax/lmean : 1;
+    let dn = 0, sd = 0, up = 0;
+    for (const c of rc){
+      if (c.dy > 0.5) dn++;
+      if (c.dy < -0.5) up++;
+      if (Math.abs(c.dx) > 0.7) sd++;
+    }
+    const n = rc.length || 1;
+    F.down = rc.length ? dn/n : 0;
+    F.side = rc.length ? sd/n : 0;
+    F.up   = rc.length ? up/n : 0;
+
+    // 粗细均匀度：骨架上的 dist 变异系数
+    const rs = [];
+    for (const j of tree.J) rs.push(j.rad);
+    const m0 = rs.reduce((a,b)=>a+b,0)/(rs.length||1);
+    let v0 = 0;
+    for (const r of rs) v0 += (r-m0)*(r-m0);
+    v0 = Math.sqrt(v0/(rs.length||1));
+    F.thickCV = m0 > 1e-6 ? v0/m0 : 0;
+    F.uniform = clamp01(1 - F.thickCV*1.4);
+  } else {
+    F.limbs = 0; F.limbsAll = 0; F.tort = 1; F.skelRatio = 0;
+    F.limbMax = 0; F.limbMean = 0; F.limbSpread = 1;
+    F.down = 0; F.side = 0; F.up = 0; F.thickCV = 0; F.uniform = 1;
+  }
+  return F;
+}
+
+/* =========================================================
+   5. 视图判定（正面 / 侧面）
+   ---------------------------------------------------------
+   这一步必须在形态分类之前想清楚，但它**不改变几何**：
+   网格永远是沿画面法线鼓起来的，正视图和侧视图的膨胀结果都成立。
+   骨架也一样，骨骼都长在画面平面里 —— 正视图的"横向"是左右，
+   侧视图的"横向"就是前后，同一套 DIRS 两边都对。
+
+   视图真正影响的是两件事：
+     1. 角色朝向：侧视图里得知道它朝左还是朝右，否则游戏里会横着跑
+     2. 特征语义：sym / side 在侧视图下含义变了（正视图天然对称）
+
+   判据两条，都很稳：
+     headDx —— 顶部 30% 墨迹的质心相对包围盒中线的水平偏移。
+               正视图头在正中（≈0），侧视图头偏在一端（0.15~0.4）
+     sym    —— 左右对称度。正视图 0.85+，侧视图 0.3~0.6
+   ========================================================= */
+function detectView(main, geo, F){
+  const {W,bx0,bx1,by0,by1,bw,bh} = geo;
+  const cxB = (bx0+bx1)/2;
+  const yEnd = by0 + Math.round(bh*0.30);
+  let sx = 0, n = 0, ax = 0, an = 0;
+  for (let y=by0; y<=by1; y++)
+    for (let x=bx0; x<=bx1; x++) if (main[y*W+x]){
+      ax += x; an++;
+      if (y <= yEnd){ sx += x; n++; }
+    }
+  const headDx = n ? (sx/n - cxB)/bw : 0;   // 顶部 30% 的质心偏移
+  const massDx = an ? (ax/an - cxB)/bw : 0; // 整块的质心偏移
+
+  // 左右对称度是最稳的判据。实测：正视图 0.90~1.00，侧视图 0.12~0.74。
+  // headDx 只对四足/车辆有用（侧视马的头明显探出），对直立人形无效
+  // ——侧视人的头也在正上方，偏移只有 0.01。所以 headDx 只给 25% 权重。
+  const sSym  = clamp01((0.95 - F.sym)/0.25);
+  const sHead = Math.min(1, Math.abs(headDx)/0.16);
+  const sideScore = clamp01(0.75*sSym + 0.25*sHead);
+  const view = sideScore > 0.55 ? 'side' : 'front';
+
+  // 朝向：头偏出去就以头为准；头在正中（直立人形）就看整体质心往哪边歪
+  const dx = Math.abs(headDx) > 0.08 ? headDx : massDx;
+  return {
+    view, sideScore, headDx, massDx, sHead, sSym,
+    facing: Math.abs(dx) < 0.03 ? 0 : (dx > 0 ? 1 : -1),
+    conf: view === 'side' ? sideScore : 1 - sideScore,
+    // 0.3~0.7 之间就是拿不准，宁可报"不确定"也不要瞎猜
+    sure: Math.abs(sideScore - 0.5) > 0.2,
+  };
+}
+
+/* =========================================================
+   6. 规则分类器（17 类打分）
+   ========================================================= */
+const RULES = {
+  sphere: [
+    ['holes',1.4, v=>gauss(v,0,0.7)],
+    ['contacts',2.0, v=>gauss(v,1,0.7)],
+    ['limbs',1.4, v=>gauss(v,0,0.8)],
+    ['logAspect',2.2, v=>gauss(v,0,0.18)],
+    ['circ',2.6, v=>band(v,0.72,1.15,0.18)],
+    ['rect',1.6, v=>band(v,0.68,1.0,0.12)],
+    ['solid',1.2, v=>band(v,0.88,1.0,0.07)],
+    ['tort',0.9, v=>band(v,0.85,1.35,0.3)],
+    ['topHeavy',0.8, v=>gauss(v,0,0.15)],
+  ],
+  cylinder: [
+    ['holes',1.2, v=>gauss(v,0,0.7)],
+    ['limbs',1.2, v=>gauss(v,0.5,1.2)],
+    ['elong',2.4, v=>band(v,0.42,2.2,0.15)],
+    ['uniform',2.2, v=>band(v,0.62,1.0,0.12)],
+    ['rect',1.6, v=>band(v,0.72,1.0,0.12)],
+    ['tort',1.2, v=>band(v,0.9,1.2,0.14)],
+    ['solid',1.0, v=>band(v,0.9,1.0,0.06)],
+  ],
+  // 三个轮式类共用同一组本质特征：封闭圆环数(holes)、触地段数(contacts)、
+  // 轮子占画面的比例(bigHole)。不用 limbs —— 轮子越多骨架毛刺越多，
+  // limbs 在轮式形上完全没有意义（四轮车反而 limbs=4）。
+  wheel4: [
+    ['contacts',3.4, v=>gauss(v,4,0.85)],
+    ['holes',2.0, v=>gauss(v,4,1.5)],
+    ['logAspect',1.4, v=>band(v,0.05,1.1,0.2)],
+    ['topHeavy',0.9, v=>band(v,0.0,0.4,0.15)],
+    ['solid',0.6, v=>band(v,0.72,1.0,0.14)],
+  ],
+  wheel2: [
+    ['contacts',3.2, v=>gauss(v,2,0.7)],
+    ['holes',1.8, v=>gauss(v,2,1.4)],
+    ['bigHole',1.8, v=>gauss(v,0.05,0.075)],
+    ['solid',1.0, v=>band(v,0.55,1.0,0.14)],
+    ['logAspect',1.2, v=>band(v,-0.2,0.75,0.2)],
+    ['topHeavy',0.8, v=>band(v,0.0,0.4,0.15)],
+  ],
+  moto: [
+    ['holes',2.2, v=>gauss(v,2,1.0)],
+    ['bigHole',2.6, v=>band(v,0.15,0.6,0.12)],
+    ['solid',2.0, v=>band(v,0.35,0.82,0.13)],
+    ['contacts',1.6, v=>gauss(v,2,0.8)],
+    ['logAspect',1.2, v=>band(v,0.0,0.8,0.2)],
+  ],
+  frog: [
+    ['holes',1.8, v=>gauss(v,0,0.75)],
+    ['contacts',2.0, v=>gauss(v,4,1.2)],
+    ['limbs',2.0, v=>gauss(v,4,1.7)],
+    ['logAspect',1.6, v=>band(v,-0.35,0.6,0.2)],
+    ['down',2.0, v=>band(v,0.2,0.72,0.18)],
+    ['side',1.6, v=>band(v,0.3,0.9,0.2)],
+    ['limbMax',1.2, v=>band(v,0.2,0.45,0.12)],
+    // 蛙是四条腿张开的，不是一整块实心板：实心度太高就不是蛙
+    ['solid',1.4, v=>band(v,0.35,0.75,0.12)],
+    ['topHeavy',0.8, v=>band(v,-0.1,0.3,0.15)],
+  ],
+  horse: [
+    ['holes',1.8, v=>gauss(v,0,0.75)],
+    ['contacts',2.2, v=>gauss(v,4,1.1)],
+    ['limbs',1.8, v=>gauss(v,4,1.6)],
+    ['logAspect',1.8, v=>band(v,0.25,1.1,0.18)],
+    ['down',2.4, v=>band(v,0.72,1.0,0.15)],
+    ['limbMax',1.4, v=>band(v,0.3,0.62,0.12)],
+    ['solid',1.0, v=>band(v,0.55,0.95,0.15)],
+  ],
+  longleg: [
+    ['holes',1.4, v=>gauss(v,0,0.75)],
+    ['contacts',1.4, v=>gauss(v,2,0.7)],
+    ['limbs',2.4, v=>gauss(v,2,0.7)],
+    ['down',2.4, v=>band(v,0.85,1.0,0.15)],
+    ['limbMax',2.2, v=>band(v,0.5,1.0,0.15)],
+    ['logAspect',1.6, v=>band(v,-0.95,-0.05,0.2)],
+    ['topHeavy',1.2, v=>band(v,-0.35,0.05,0.15)],
+  ],
+  longarm: [
+    ['holes',1.4, v=>gauss(v,0,0.75)],
+    ['limbs',2.4, v=>gauss(v,2,0.7)],
+    ['side',2.6, v=>band(v,0.6,1.0,0.18)],
+    ['limbMax',2.6, v=>band(v,0.45,1.0,0.15)],
+    ['solid',1.0, v=>band(v,0.35,0.85,0.15)],
+    ['logAspect',1.4, v=>band(v,-0.45,0.5,0.2)],
+    ['tort',1.2, v=>band(v,0.9,1.15,0.12)],
+  ],
+  human: [
+    ['holes',1.4, v=>gauss(v,0,0.75)],
+    ['contacts',1.6, v=>gauss(v,2,0.9)],
+    ['limbs',2.2, v=>gauss(v,4,1.5)],
+    ['logAspect',1.8, v=>band(v,-0.9,-0.15,0.18)],
+    ['down',1.4, v=>band(v,0.3,0.8,0.2)],
+    ['side',1.4, v=>band(v,0.15,0.7,0.2)],
+    ['limbMax',1.2, v=>band(v,0.24,0.56,0.12)],
+    ['topHeavy',0.8, v=>band(v,-0.2,0.22,0.15)],
+  ],
+  wing: [
+    ['holes',1.4, v=>gauss(v,0,0.75)],
+    ['sym',3.0, v=>band(v,0.82,1.0,0.1)],
+    ['side',2.0, v=>band(v,0.5,1.0,0.2)],
+    ['rect',2.0, v=>band(v,0.25,0.62,0.12)],
+    ['solid',1.2, v=>band(v,0.85,1.0,0.08)],
+    // 翅膀是两片实心大板，骨架末端链数量没有意义（三角形轮廓必然长毛刺）
+    ['circ',1.4, v=>band(v,0.45,0.85,0.15)],
+    ['logAspect',1.2, v=>band(v,-0.2,0.7,0.2)],
+    ['contacts',1.2, v=>gauss(v,1,0.8)],
+  ],
+  slime: [
+    ['contacts',2.2, v=>gauss(v,1,0.6)],
+    ['holes',1.2, v=>gauss(v,0,0.7)],
+    ['topHeavy',2.2, v=>band(v,0.1,0.45,0.12)],
+    ['rect',2.2, v=>band(v,0.6,1.0,0.12)],
+    ['solid',1.4, v=>band(v,0.88,1.0,0.07)],
+    ['logAspect',1.4, v=>band(v,-0.3,0.75,0.2)],
+    ['circ',1.0, v=>band(v,0.45,0.88,0.15)],
+    ['limbs',1.0, v=>gauss(v,0.5,1.2)],
+  ],
+  head: [
+    ['contacts',2.0, v=>gauss(v,1,0.6)],
+    ['holes',1.2, v=>gauss(v,0,0.7)],
+    ['topHeavy',2.0, v=>band(v,-0.4,-0.03,0.12)],
+    ['circ',1.6, v=>band(v,0.5,0.95,0.15)],
+    ['logAspect',1.6, v=>band(v,-0.35,0.3,0.15)],
+    ['rect',1.2, v=>band(v,0.55,0.95,0.13)],
+    ['limbs',1.0, v=>gauss(v,0.5,1.0)],
+  ],
+  worm: [
+    ['holes',1.2, v=>gauss(v,0,0.75)],
+    ['tort',3.0, v=>band(v,1.2,2.6,0.18)],
+    ['limbs',1.4, v=>gauss(v,2,1.0)],
+    ['logAspect',1.6, v=>band(v,0.5,1.6,0.2)],
+    ['uniform',1.8, v=>band(v,0.6,1.0,0.13)],
+    ['limbMax',1.0, v=>band(v,0.1,0.62,0.14)],
+    ['side',1.0, v=>band(v,0.55,1.0,0.2)],
+  ],
+  multileg: [
+    ['holes',1.4, v=>gauss(v,0,0.75)],
+    ['limbs',3.6, v=>band(v,7,16,1.0)],
+    ['logAspect',0.8, v=>gauss(v,0.1,0.6)],
+    ['sym',0.6, v=>band(v,0.5,1.0,0.2)],
+  ],
+  weapon: [
+    ['holes',1.4, v=>gauss(v,0,0.75)],
+    ['limbs',1.8, v=>gauss(v,2.5,0.9)],
+    ['limbSpread',2.6, v=>band(v,1.5,4.0,0.25)],
+    ['solid',1.4, v=>band(v,0.4,0.86,0.14)],
+    ['limbMax',1.2, v=>band(v,0.35,0.8,0.15)],
+    ['contacts',1.0, v=>gauss(v,1.5,0.9)],
+  ],
+  // 精灵形：短手短腿的小可爱，统一放滑板上。
+  // 规则故意放得宽 —— 它本质是"认不出来"的兜底类，
+  // 真正起作用的是 classify() 末尾的低分兜底，不是这里的特征。
+  sprite: [
+    ['limbs',1.6, v=>gauss(v,2,1.6)],
+    ['limbMax',1.8, v=>band(v,0.05,0.32,0.12)],
+    ['holes',1.2, v=>gauss(v,0,0.9)],
+    ['solid',1.4, v=>band(v,0.4,0.9,0.16)],
+    ['logAspect',1.2, v=>band(v,-0.5,0.75,0.25)],
+    ['contacts',1.0, v=>gauss(v,1,1.2)],
+  ],
+};
+
+const NORM = {
+  holes:2, logAspect:0.5, circ:0.2, solid:0.15, rect:0.15, sym:0.12,
+  tort:0.4, uniform:0.3, limbs:3, limbMax:0.2, limbSpread:0.6,
+  down:0.4, side:0.4, lobes:2, topHeavy:0.3, elong:0.5, bigHole:0.3
+};
+
+function memKey(){ return 'doodle-morph-mem-v1'; }
+function loadMem(){
+  try { return JSON.parse(localStorage.getItem(memKey()) || '[]'); }
+  catch(e){ return []; }
+}
+function saveMem(m){
+  try { localStorage.setItem(memKey(), JSON.stringify(m.slice(-120))); } catch(e){}
+}
+let MEM = loadMem();
+$('#memN').textContent = MEM.length;
+$('#btnMemClear').onclick = () => { MEM = []; saveMem(MEM); $('#memN').textContent = 0; scheduleAnalyze(true); };
+
+function featDist(a,b){
+  let s = 0, n = 0;
+  for (const k in NORM){
+    const x = a[k]||0, y = b[k]||0;
+    const d = (x-y)/NORM[k];
+    s += d*d; n++;
+  }
+  return Math.sqrt(s/n);
+}
+
+function classify(F){
+  const out = [];
+  for (const c of CLASSES){
+    const rules = RULES[c.id];
+    let sw = 0, sv = 0;
+    const detail = [];
+    for (const [k, w, fn] of rules){
+      const v = F[k] === undefined ? 0 : F[k];
+      const s = fn(v);
+      sw += w; sv += w*s;
+      detail.push({k, w, v, s, contrib:w*s});
+    }
+    let score = sw ? sv/sw : 0;
+    // 记忆微调
+    let memNote = null;
+    for (const m of MEM){
+      if (m.label !== c.id) continue;
+      const d = featDist(F, m.f);
+      if (d < 0.55){
+        const boost = 0.30*(1 - d/0.55);
+        if (boost > (memNote ? memNote.boost : 0)) memNote = {boost, d};
+      }
+    }
+    if (memNote) score = clamp01(score + memNote.boost);
+    detail.sort((a,b)=>b.contrib-a.contrib);
+    out.push({id:c.id, name:c.name, score, detail, memNote});
+  }
+  out.sort((a,b)=>b.score-a.score);
+
+  // 精灵形是兜底类：它判的不是"像精灵"，而是"谁都不像"。
+  // 所以它不参与正常排名 —— 那套宽规则几乎对所有形状都能拿高分，
+  // 放在排名里会把正经形态全吃掉。先压到末位，只在兜底时提到第一。
+  const sp = out.find(r => r.id === 'sprite');
+  if (sp){
+    out.splice(out.indexOf(sp), 1);
+    out.push(sp);
+    // 谁都没把握（最高分不到 0.62）→ 一律做成短手短腿的小可爱放滑板上。
+    // 这比硬塞进某个形态再绑一套错骨架要好得多。
+    const FALLBACK = 0.62;
+    if (out[0].score < FALLBACK){
+      sp.score = Math.max(sp.score, out[0].score);
+      sp.fallback = true;
+      out.pop();
+      out.unshift(sp);
+    }
+  }
+  return out;
+}
+
+/* =========================================================
+   6b. 骨架模板绑定
+   ========================================================= */
+function limbCount(J){
+  const nc = new Array(J.length).fill(0);
+  for (let j=1;j<J.length;j++) nc[J[j].par]++;
+  let n = 0;
+  for (let j=1;j<J.length;j++) if (nc[j]===0) n++;
+  return n;
+}
+
+function addLimb(J, dir, len, nseg, role){
+  const r = J[0];
+  const L = Math.hypot(dir[0],dir[1]) || 1;
+  const dx = dir[0]/L, dy = dir[1]/L;
+  let par = 0;
+  for (let k=1;k<=nseg;k++){
+    const t = len*k/nseg;
+    const nj = J.length;
+    J.push({x:r.x+dx*t, y:r.y+dy*t, par, role});
+    par = nj;
+  }
+}
+
+function radialRig(cx,cy,r,nRays){
+  const J = [{x:cx, y:cy, par:-1, role:'body'}];
+  for (let k=0;k<nRays;k++){
+    const a = Math.PI/2 + k*Math.PI*2/nRays;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const j1 = J.length;
+    J.push({x:cx+dx*r*0.5, y:cy+dy*r*0.5, par:0, role:'limb'});
+    J.push({x:cx+dx*r, y:cy+dy*r, par:j1, role:'limb'});
+  }
+  return J;
+}
+
+function spineRig(cx,cy,ang,half,n){
+  const J = [{x:cx, y:cy, par:-1, role:'body'}];
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  for (const sg of [1,-1]){
+    let prev = 0;
+    for (let k=1;k<=n;k++){
+      const t = half*k/n*sg;
+      const nj = J.length;
+      J.push({x:cx+dx*t, y:cy+dy*t, par:prev, role:'body'});
+      prev = nj;
+    }
+  }
+  return J;
+}
+
+function wheelRig(cx,cy,bw,bh,nWheels,wr){
+  // 车身：上半部的脊柱
+  const bodyY = cy + bh*0.14;
+  const J = [{x:cx, y:bodyY, par:-1, role:'body'}];
+  const half = bw*0.34;
+  for (const sg of [1,-1]){
+    let prev = 0;
+    for (let k=1;k<=2;k++){
+      const nj = J.length;
+      J.push({x:cx + half*k/2*sg, y:bodyY, par:prev, role:'body'});
+      prev = nj;
+    }
+  }
+  // 轮子
+  for (let k=0;k<nWheels;k++){
+    const t = nWheels===1 ? 0.5 : k/(nWheels-1);
+    const wx = cx + (t-0.5)*bw*0.72;
+    const wy = cy - bh*0.30;
+    const j1 = J.length;
+    J.push({x:wx, y:wy, par:0, role:'wheel'});
+    J.push({x:wx, y:wy+wr, par:j1, role:'wheel'});
+  }
+  return J;
+}
+
+// 精灵形：一块滑板 + 一个短手短腿的小可爱。
+// 这个形态本来就是"认不出来的东西统一处理"，骨架只求稳、不求贴形。
+function spriteRig(cx,cy,bw,bh,wr){
+  const deckY = cy - bh*0.34;                    // 板面高度
+  const J = [{x:cx, y:deckY, par:-1, role:'body'}];
+  for (const sg of [-1,1]){
+    const nj = J.length;
+    J.push({x:cx+sg*bw*0.30, y:deckY, par:0, role:'body'});   // 板头/板尾枢
+    const w1 = J.length;
+    J.push({x:cx+sg*bw*0.26, y:deckY-wr*1.5, par:nj, role:'wheel'});
+    J.push({x:cx+sg*bw*0.26, y:deckY-wr*0.1, par:w1, role:'wheel'});
+  }
+  const b0 = J.length;
+  J.push({x:cx, y:cy+bh*0.16, par:0, role:'body'});           // 小身子
+  for (const sg of [-1,1]) J.push({x:cx+sg*bw*0.07, y:cy-bh*0.06, par:b0, role:'leg'});
+  for (const sg of [-1,1]) J.push({x:cx+sg*bw*0.17, y:cy+bh*0.26, par:b0, role:'arm'});
+  return J;
+}
+
+function detectedRig(det, geo){
+  const J = [];
+  for (let j=0;j<det.J.length;j++){
+    const p = det.J[j];
+    J.push({
+      x:(p.x-geo.cx)*geo.s,
+      y:(geo.baseY-p.y)*geo.s,
+      par:p.par,
+      role:'limb'
+    });
+  }
+  if (J.length) J[0].role = 'body';
+  return J;
+}
+
+function buildSkeleton(cls, det, F, geo){
+  const cxW = (geo.cx - geo.cx)*geo.s;         // 0
+  const cyW = (geo.baseY - geo.cy)*geo.s;      // 质心世界高度
+  const bw = geo.bw*geo.s, bh = geo.bh*geo.s;
+  const R = Math.max(0.28, Math.min(bw,bh)*0.42);
+  const H2 = CHAR_H;
+
+  if (cls === 'sphere'){
+    return radialRig(0, Math.max(0.35, cyW), R*0.95, 8);
+  }
+  if (cls === 'slime'){
+    const J = radialRig(0, Math.max(0.30, cyW*0.92), R*0.85, 6);
+    return J;
+  }
+  if (cls === 'head'){
+    const J = radialRig(0, Math.max(0.45, cyW), R*0.9, 7);
+    // 加一条短脖子
+    J.push({x:0, y:0.10, par:0, role:'limb'});
+    return J;
+  }
+  if (cls === 'cylinder' || cls === 'worm'){
+    const ang = Math.abs(F.logAspect) > 0.05 ? (F.aspect >= 1 ? 0 : Math.PI/2) : 0;
+    const half = (ang === 0 ? bw : bh)*0.46;
+    const J = spineRig(0, Math.max(0.35, cyW), ang, half, 4);
+    // 蠕动形多几节
+    if (cls === 'worm'){
+      const extra = spineRig(0, Math.max(0.35, cyW), ang, half, 6);
+      return extra;
+    }
+    return J;
+  }
+  if (cls === 'sprite'){
+    const wr = Math.max(0.05, bh*0.06);
+    return spriteRig(0, Math.max(0.26, cyW), bw, bh, wr);
+  }
+  if (cls === 'wheel4' || cls === 'wheel2' || cls === 'moto'){
+    // 轮式类优先用"从画上细化出来的骨架"：轮子在画里的位置千奇百怪，
+    // 固定模板（轮子均匀排一排）会把画好的四轮车拧成麻花。
+    // 只有细化结果太单薄（少于 5 个关节点）时才退回模板。
+    if (det && det.J && det.J.length >= 5) return detectedRig(det, geo);
+    const n = cls === 'wheel4' ? 4 : 2;
+    const wr = Math.max(0.12, bh*0.12);
+    return wheelRig(0, Math.max(0.42, cyW), bw, bh, n, wr);
+  }
+
+  // 以下类别：优先用识别到的骨架，不足则按模板补
+  let J = det ? detectedRig(det, geo) : [{x:0,y:H2*0.45,par:-1,role:'body'}];
+  if (!J.length) J = [{x:0,y:H2*0.45,par:-1,role:'body'}];
+
+  const need = {
+    human:4, frog:4, horse:4, multileg:6, wing:2, longleg:2, longarm:2, weapon:2
+  }[cls] || 2;
+
+  // 各形态的默认肢方向（世界坐标，y 向上）
+  const DIRS = {
+    human:    [[-0.42,-1],[0.42,-1],[-1,-0.5],[1,-0.5]],
+    frog:     [[-1,-0.55],[1,-0.55],[-0.55,-1],[0.55,-1]],
+    horse:    [[-0.5,-1],[-0.18,-1],[0.18,-1],[0.5,-1]],
+    multileg: [[-1,-0.9],[-0.6,-1],[0.6,-1],[1,-0.9],[-1,0.2],[1,0.2]],
+    wing:     [[-1,0.35],[1,0.35]],
+    longleg:  [[-0.3,-1],[0.3,-1]],
+    longarm:  [[-1,-0.25],[1,-0.25]],
+    weapon:   [[-0.4,-1],[0.4,-1]],
+  };
+  const LEN = {
+    human:0.62, frog:0.52, horse:0.72, multileg:0.5,
+    wing:0.78, longleg:0.95, longarm:0.9, weapon:0.66
+  };
+  const dirs = DIRS[cls] || [[-0.4,-1],[0.4,-1]];
+  const len = LEN[cls] || 0.6;
+
+  let have = limbCount(J);
+  let k = 0;
+  while (have < need && k < dirs.length){
+    addLimb(J, dirs[k], len, 3, cls === 'wing' ? 'limb' : 'limb');
+    have++; k++;
+  }
+  // 标记手脚：朝下算腿
+  for (let j=1;j<J.length;j++){
+    if (J[j].role === 'body') continue;
+    const p = J[J[j].par];
+    const dx = J[j].x-p.x, dy = J[j].y-p.y;
+    if (dy < -0.15 && Math.abs(dx) < Math.abs(dy)*1.2) J[j].role = 'leg';
+    else J[j].role = 'arm';
+  }
+  return J;
+}
+
+/* =========================================================
+   7. 主分析流程
+   ========================================================= */
+const skelCv = $('#skelCv');
+const sctx = skelCv.getContext('2d');
+
+let cur = null;          // 当前分析结果
+let viewForce = null;    // 手动指定的视图：null=自动 / 'front' / 'side'
+let rafPending = false, lastAnalyze = 0;
+
+function scheduleAnalyze(immediate){
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => {
+    rafPending = false;
+    analyze();
+  });
+}
+
+function resetPanels(){
+  cur = null;
+  if ($('#viewVerdict')) $('#viewVerdict').textContent = '—';
+  $('#vName').textContent = '—';
+  $('#vPct').textContent = '';
+  $('#candList').innerHTML = '';
+  $('#featTable').innerHTML = '';
+  $('#why').textContent = '';
+  $('#skelInfo').textContent = '—';
+  sctx.clearRect(0,0,skelCv.width,skelCv.height);
+  if (mesh){ (charGroup||scene).remove(mesh); mesh.geometry.dispose(); mesh = null; }
+  if (boneLines){ (charGroup||scene).remove(boneLines); boneLines.geometry.dispose(); boneLines = null; }
+}
+
+function analyze(){
+  const W = ANA, H = ANA;
+  const m0 = alphaMask(W);
+  let inkCount = 0;
+  for (let i=0;i<W*H;i++) inkCount += m0[i];
+  if (inkCount < 30){ resetPanels(); return; }
+
+  const holeAreas = countHoles(m0,W,H);
+
+  // 自动填内腔（跟原游戏的 makeTexture 同思路）
+  const mm = dilate(dilate(m0,W,H),W,H);
+  const out = floodOutside(mm,W,H);
+  const inner = new Uint8Array(W*H);
+  for (let i=0;i<W*H;i++) inner[i] = (!out[i] && !mm[i]) ? 1 : 0;
+  const fill = dilate(dilate(inner,W,H),W,H);
+  // 最终蒙版 = 原始笔迹 ∪ 内腔填充。
+  // 这里绝不能用膨胀后的 mm：那会让轮廓比笔迹胖 2 像素，
+  // 网格边缘就会采样到纸色，在角色外面形成一圈白边。
+  const filled = new Uint8Array(W*H);
+  for (let i=0;i<W*H;i++) filled[i] = (m0[i] || fill[i]) ? 1 : 0;
+
+  // 内腔要分两类处理：
+  //   大内腔（画轮廓的人/兽）→ 填平，角色要实心；
+  //   小内腔（车轮的圈、眼睛）→ 保留成真正的洞，轮子才是个圆环而不是一块白饼。
+  // 判据用"占笔迹包围盒的比例"，绝对像素数在大小画面上都不稳。
+  let mx0=W,my0=H,mx1=-1,my1=-1;
+  for (let i=0;i<W*H;i++) if (m0[i]){
+    const x=i%W, y=(i/W)|0;
+    if(x<mx0)mx0=x; if(x>mx1)mx1=x; if(y<my0)my0=y; if(y>my1)my1=y;
+  }
+  const bbArea = Math.max(1,(mx1-mx0+1)*(my1-my0+1));
+  const keepHole = new Uint8Array(W*H);
+  const HOLE_KEEP = 0.12;
+  for (const px of labelComponents(inner,W,H).comps){
+    if (px.length < 24) continue;                    // 噪点大小的直接填掉
+    if (px.length / bbArea >= HOLE_KEEP) continue;   // 大内腔：填
+    for (const i of px) keepHole[i] = 1;             // 小内腔：留成洞
+  }
+
+  // 最大连通块 + 所有够大的部件。
+  // 只取最大块会把"没画到连上"的部件丢掉（比如车轮的支柱够不着车身），
+  // 四轮车会被砍成两轮、持械形的武器会消失。
+  const {comps} = labelComponents(filled,W,H);
+  comps.sort((a,b)=>b.length-a.length);
+  const main = new Uint8Array(W*H);
+  const MIN_PART = comps[0].length*0.04;
+  const parts = comps.filter(c => c.length >= MIN_PART);
+  for (const c of parts) for (const i of c) main[i] = 1;
+  const compCount = parts.length;
+
+  // 包围盒 + 重心
+  let bx0=W, by0=H, bx1=-1, by1=-1, sx=0, sy=0, area=0;
+  for (let i=0;i<W*H;i++) if (main[i]){
+    const x = i%W, y = (i/W)|0;
+    if (x<bx0) bx0=x; if (x>bx1) bx1=x;
+    if (y<by0) by0=y; if (y>by1) by1=y;
+    sx += x; sy += y; area++;
+  }
+  if (bx1 < 0) return;
+  const cx = sx/area, cy = sy/area;
+
+  const dist = distanceTransform(main,W,H);
+  const sk = thin(main,W,H);
+  const tree = skeletonTree(sk,dist,W,H,cx,cy);
+
+  const bw = bx1-bx0+1, bh = by1-by0+1;
+  const s = CHAR_H / Math.max(bh, bw*0.7);
+  const geo = {
+    W,H,bx0,by0,bx1,by1,cx,cy, bw,bh, s,
+    baseY: by1+1,
+    diag: Math.hypot(bw,bh) || 1
+  };
+
+  const F = computeFeatures({W,H,main,dist,tree,bx0,by0,bx1,by1,holeAreas,cx,cy,compCount,m0});
+
+  // 先判视图，再判形态。手动指定优先于自动判定。
+  const vdet = detectView(main, geo, F);
+  if (viewForce){
+    vdet.view = viewForce;
+    vdet.conf = 1;
+    vdet.sure = true;
+    vdet.forced = true;
+  }
+  const ranked = classify(F);
+
+  // 几何蒙版：分析用的 main 是全填的（分类器数孔洞靠它），
+  // 但建网格时要把小内腔挖掉，轮子才能透过去。
+  const geomMask = new Uint8Array(W*H);
+  let anyHole = false;
+  for (let i=0;i<W*H;i++){
+    geomMask[i] = (main[i] && !keepHole[i]) ? 1 : 0;
+    if (keepHole[i]) anyHole = true;
+  }
+
+  cur = {main, geomMask, anyHole, dist, tree, geo, F, ranked, sk, m0, view: vdet};
+
+  // 选中的类别
+  const win = cur.pick || ranked[0].id;
+  const J = buildSkeleton(win, tree, F, geo);
+  cur.skel = J;
+  cur.cls = win;
+
+  drawSkeleton(cur);
+  renderUI(cur);
+  rebuild3D(cur);
+}
+
+/* =========================================================
+   8. UI 渲染
+   ========================================================= */
+function renderUI(res){
+  const top = res.ranked[0];
+  const winId = res.cls;
+  const win = res.ranked.find(r=>r.id===winId) || top;
+
+  // ---- 视图 ----
+  const V = res.view;
+  const vName = V.view === 'side' ? '侧面' : '正面';
+  const faceTxt = V.view !== 'side' ? '朝向镜头'
+    : (V.facing > 0 ? '朝右 →' : V.facing < 0 ? '← 朝左' : '朝向不明');
+  const vEl = $('#viewVerdict');
+  if (vEl){
+    const warn = V.view === 'side'
+      ? '<div class="hintline" style="margin-top:6px;color:#c0392b">' +
+        '⚠ 形态规则是按正视图调的，侧视图下识别会偏（实测侧视马会被判成蛙）。' +
+        '侧视图请以手动纠正为准。</div>'
+      : '';
+    vEl.innerHTML =
+      '<div id="verdict"><span class="name">' + vName + '</span>' +
+      '<span class="pct">' + (V.forced ? '手动指定' : '置信 ' + Math.round(V.conf*100) + '%') + '</span></div>' +
+      '<div class="hintline" style="margin-top:6px">' + faceTxt +
+      '　头偏移 ' + V.headDx.toFixed(2) + '　对称度 ' + res.F.sym.toFixed(2) +
+      (V.sure || V.forced ? '' : '　<b style="color:#d33a2f">（拿不准，建议手动指定）</b>') + '</div>' + warn;
+  }
+  const vb = {vAuto:'#vAuto', vFront:'#vFront', vSide:'#vSide'};
+  const setBtn = (id, on) => { const e=$(id); if (e) e.classList[on?'add':'remove']('on'); };
+  setBtn('#vAuto',  !viewForce);
+  setBtn('#vFront', viewForce === 'front');
+  setBtn('#vSide',  viewForce === 'side');
+
+  $('#vName').textContent = CNAME[winId];
+  $('#vPct').textContent = '置信 ' + Math.round(win.score*100) + '%' +
+    (win.memNote ? ' · 记忆 +' + Math.round(win.memNote.boost*100) : '');
+
+  // 候选（前 4）
+  const list = $('#candList');
+  list.innerHTML = '';
+  const topN = res.ranked.slice(0,4);
+  if (!topN.some(r=>r.id===winId)) topN.push(win);
+  topN.forEach(r => {
+    const d = document.createElement('div');
+    d.className = 'cand' + (r.id===winId ? ' win' : '');
+    d.innerHTML = '<span class="lb">'+r.name+'</span>' +
+      '<span class="bar"><i style="width:'+Math.round(r.score*100)+'%"></i></span>' +
+      '<span class="v">'+Math.round(r.score*100)+'%</span>';
+    d.onclick = () => {
+      res.pick = r.id;
+      // 记进记忆
+      MEM.push({label:r.id, f:snapshot(res.F)});
+      saveMem(MEM);
+      $('#memN').textContent = MEM.length;
+      analyze();
+    };
+    list.appendChild(d);
+  });
+
+  // 特征表
+  const ft = $('#featTable');
+  ft.innerHTML = '';
+  const hitKeys = new Set(win.detail.slice(0,4).map(d=>d.k));
+  const rows = [
+    ['holes','封闭洞数'], ['limbs','末端肢数'], ['lobes','底部凸起'],
+    ['logAspect','log(宽/高)'], ['circ','圆度'], ['solid','实心度'],
+    ['rect','矩形度'], ['sym','左右对称'], ['tort','骨架弯曲度'],
+    ['uniform','粗细均匀'], ['limbMax','最长肢/对角'], ['limbSpread','肢长差异'],
+    ['down','朝下比例'], ['side','朝侧比例'], ['topHeavy','重心偏下']
+  ];
+  for (const [k,label] of rows){
+    const v = res.F[k];
+    const val = (typeof v === 'number') ? (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2)) : '-';
+    const a = document.createElement('span');
+    a.className = 'k'; a.textContent = label;
+    const b = document.createElement('span');
+    b.className = 'v' + (hitKeys.has(k) ? ' hit' : '');
+    b.textContent = val;
+    ft.appendChild(a); ft.appendChild(b);
+  }
+
+  // 为什么
+  const why = $('#why');
+  const ds = win.detail.slice(0,4);
+  why.innerHTML = '判定为 <b>'+CNAME[winId]+'</b> 的主要依据：' +
+    ds.map(d=>{
+      const nm = {holes:'封闭洞',limbs:'肢数',lobes:'底部凸起',logAspect:'宽高比',circ:'圆度',
+        solid:'实心度',rect:'矩形度',sym:'对称性',tort:'弯曲度',uniform:'粗细均匀',
+        limbMax:'最长肢',limbSpread:'肢长差异',down:'朝下比例',side:'朝侧比例',
+        topHeavy:'重心',elong:'细长比',bigHole:'大洞占比'}[d.k] || d.k;
+      return '<b>'+nm+'='+fmt(d.v)+'</b>('+Math.round(d.s*100)+'%)';
+    }).join('、') + '。';
+  if (win.memNote){
+    why.innerHTML += ' <span style="color:var(--good)">命中记忆样本（距离 '+win.memNote.d.toFixed(2)+'）。</span>';
+  }
+
+  $('#skelInfo').textContent =
+    '关节 ' + res.skel.length + ' 个 · 末端肢 ' + (res.F.limbs||0) +
+    ' · 骨架弯曲度 ' + (res.F.tort||1).toFixed(2) +
+    ' · 底部凸起 ' + (res.F.lobes||0);
+}
+
+function fmt(v){
+  if (typeof v !== 'number') return '-';
+  return Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2);
+}
+
+function snapshot(F){
+  const o = {};
+  for (const k in NORM) o[k] = F[k] || 0;
+  return o;
+}
+
+function drawSkeleton(res){
+  const W = skelCv.width, H = skelCv.height;
+  sctx.clearRect(0,0,W,H);
+  const g = res.geo;
+  const k = W / ANA;
+
+  // 轮廓底图
+  const id = sctx.createImageData(W,H);
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+    const ax = Math.floor(x/k), ay = Math.floor(y/k);
+    const i = ay*ANA+ax;
+    const p = (y*W+x)*4;
+    if (res.main[i]){ id.data[p]=219; id.data[p+1]=231; id.data[p+2]=243; id.data[p+3]=255; }
+  }
+  sctx.putImageData(id,0,0);
+
+  // 骨骼线
+  const J = res.skel;
+  const ROLE = {body:'#2f7fd8', leg:'#2f9e5e', arm:'#e08a1e', limb:'#8a5cf6', wheel:'#d33a2f'};
+  sctx.lineWidth = 3.4;
+  sctx.lineCap = 'round';
+  for (let j=1;j<J.length;j++){
+    const p = J[J[j].par], q = J[j];
+    const x1 = (p.x/g.s + g.cx)*k, y1 = (g.baseY - p.y/g.s)*k;
+    const x2 = (q.x/g.s + g.cx)*k, y2 = (g.baseY - q.y/g.s)*k;
+    sctx.strokeStyle = ROLE[q.role] || '#8a5cf6';
+    sctx.beginPath(); sctx.moveTo(x1,y1); sctx.lineTo(x2,y2); sctx.stroke();
+  }
+  // 关节
+  for (let j=0;j<J.length;j++){
+    const q = J[j];
+    const x = (q.x/g.s + g.cx)*k, y = (g.baseY - q.y/g.s)*k;
+    sctx.beginPath();
+    sctx.arc(x,y, j===0?6.5:4.2, 0, 7);
+    sctx.fillStyle = j===0 ? '#1f2a44' : (ROLE[q.role]||'#8a5cf6');
+    sctx.fill();
+    if (j===0){
+      sctx.strokeStyle = '#fff'; sctx.lineWidth = 2; sctx.stroke();
+    }
+  }
+
+  // 朝向箭头：侧视图里"横向"就是前后，这个方向就是角色往前跑的方向。
+  // 正视图朝向镜头，箭头指向画面外，这里不画。
+  const V = res.view;
+  if (V && V.view === 'side' && V.facing !== 0){
+    const x0 = (g.bx0 + g.bx1)/2*k, y0 = g.by0*k + 16;
+    const len = Math.min(56, (g.bx1-g.bx0)*k*0.34);
+    const x1 = x0 + V.facing*len;
+    sctx.strokeStyle = '#d33a2f'; sctx.lineWidth = 3; sctx.lineCap = 'round';
+    sctx.beginPath(); sctx.moveTo(x0,y0); sctx.lineTo(x1,y0); sctx.stroke();
+    sctx.beginPath();
+    sctx.moveTo(x1,y0); sctx.lineTo(x1 - V.facing*11, y0-7);
+    sctx.moveTo(x1,y0); sctx.lineTo(x1 - V.facing*11, y0+7);
+    sctx.stroke();
+  }
+}
+
+/* =========================================================
+   9. Three.js：膨胀网格 + 蒙皮
+   ========================================================= */
+let renderer=null, scene=null, camera=null;
+let mesh=null, boneLines=null, tex=null;
+let charGroup=null;          // 装 mesh + 骨骼线，用来做躯干俯仰/偏转（画面外的那两个轴）
+let skinData=null;
+// 相机距离按角色高度算：fov 42°，可见高度 = 2*d*tan21°。
+// d=1.72*CHAR_H 时角色占画面高度约 74%，之前固定 4.6 只占 45%，人显得很小。
+let camTheta = 0.55, camPhi = 0.40, camDist = 3.45;
+let camLookX = 0, camLookY = 1.0, camDistNow = 3.45;   // 平滑跟随的镜头量
+let autoSpin = true;
+let animAction = '趴着不动';   // 当前标准动作（14 个之一）
+let animAuto = true;           // 自动按顺序轮播
+let actT0 = 0;                 // 当前动作的起始时刻（秒）
+let showBones = false;
+const THICK_CAP = 0.95;   // 单侧最大厚度（角色高 2.0，圆球类能鼓到接近半径）
+let inflate = 0.85;       // 厚度 = 局部半径 × inflate
+
+function initThree(){
+  const cv = $('#view');
+  renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(42, 1, 0.1, 60);
+  // 浅色身体靠明暗来读形体，所以环境光压低、主光加强，
+  // 否则整块面被环境光糊成一片，圆的地方和转过去的地方一样亮。
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfdcec, 0.72));
+  const d = new THREE.DirectionalLight(0xffffff, 0.72);
+  d.position.set(2.5, 4.5, 3.5);
+  scene.add(d);
+  const d2 = new THREE.DirectionalLight(0xffffff, 0.20);
+  d2.position.set(-3, 2, -2);
+  scene.add(d2);
+  // 角色挂在 charGroup 上：俯仰(rotX)/偏转(rotY) 这两个"画面外"的轴
+  // 交给 Three.js 的组旋转，蒙皮只负责画面内(rotZ)、挤压和位移。
+  charGroup = new THREE.Group();
+  scene.add(charGroup);
+  resize3();
+}
+
+function resize3(){
+  if (!renderer) return;
+  const cv = $('#view');
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize3);
+
+// 纹理：把画板的颜色向外扩几像素，避免边缘混进黑色
+function buildTexture(mask, MW, MH){
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d', {willReadFrequently:true});
+
+  const src = pctx.getImageData(0,0,DRAW,DRAW).data;
+  const k = DRAW/S;
+  const N = S*S;
+
+  // 1. 墨迹蒙版
+  const ink = new Uint8Array(N);
+  let ir=0, ig=0, ib=0, inum=0;
+  for (let y=0;y<S;y++) for (let x=0;x<S;x++){
+    const sx = Math.min(DRAW-1,(x*k)|0), sy = Math.min(DRAW-1,(y*k)|0);
+    const p = (sy*DRAW+sx)*4;
+    if (src[p+3] > 40){
+      ink[y*S+x] = 1;
+      ir += src[p]; ig += src[p+1]; ib += src[p+2]; inum++;
+    }
+  }
+  const inkCol = inum ? [Math.round(ir/inum), Math.round(ig/inum), Math.round(ib/inum)]
+                      : [31,42,68];
+
+  // 2. 角色轮廓蒙版：直接用建网格的那张，保证贴图和几何完全对齐
+  const body = new Uint8Array(N);
+  if (mask && MW && MH){
+    for (let y=0;y<S;y++) for (let x=0;x<S;x++){
+      const mx = Math.min(MW-1,(x*MW/S)|0), my = Math.min(MH-1,(y*MH/S)|0);
+      body[y*S+x] = mask[my*MW+mx] ? 1 : 0;
+    }
+  } else body.set(ink);
+  // 补几像素：UV 在三角形内部插值时可能落到轮廓外一点点，
+  // 落出去就会采样到纸色，在描边上打出白色麻点。
+  let bodyD = body;
+  for (let p=0;p<2;p++) bodyD = dilate(bodyD,S,S);
+
+  // 3. 卡通着色：浅色身体 + 深色描边。
+  // 原来直接把墨色当反照率，整个角色是近黑色的 —— Lambert 光照在近黑上没有
+  // 明暗变化，不管形状对不对，看上去永远是一坨黑。浅色底 + 深描边之后，
+  // 鼓起来的地方才有高光、转过去的地方才有暗面，形体才读得出来。
+  const dInk  = distanceTransform(ink,S,S);
+  const dBody = distanceTransform(bodyD,S,S);
+  const OUT_INK = 7.0;      // 笔迹内侧保留多宽作为描边
+  const OUT_BODY = 7.0;     // 轮廓内侧保留多宽作为描边
+  const bodyCol = [
+    Math.round(inkCol[0]*0.42 + 255*0.58),
+    Math.round(inkCol[1]*0.42 + 250*0.58),
+    Math.round(inkCol[2]*0.42 + 238*0.58),
+  ];
+  const img = g.createImageData(S,S);
+  const d = img.data;
+  for (let i=0;i<N;i++){
+    // 轮廓外一律涂墨色。网格只会采到轮廓内，万一采飞了也该是深色描边，
+    // 不该是纸色 —— 那会在角色边缘打出一圈白麻点。
+    let col;
+    if (!bodyD[i]) col = inkCol;
+    else if (dBody[i] < OUT_BODY || dInk[i] < OUT_INK) col = inkCol;
+    else col = bodyCol;
+    d[i*4] = col[0]; d[i*4+1] = col[1]; d[i*4+2] = col[2]; d[i*4+3] = 255;
+  }
+  g.putImageData(img,0,0);
+
+  if (tex) tex.dispose();
+  tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  if (renderer) tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+function rebuild3D(res){
+  if (!renderer) return;
+  if (mesh){ (charGroup||scene).remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; }
+  if (boneLines){ (charGroup||scene).remove(boneLines); boneLines.geometry.dispose(); boneLines = null; }
+
+  const {geo} = res;
+  const N = 72;                    // 网格细分（长边方向）
+  const W = geo.W, H = geo.H;
+  const X0 = geo.bx0, X1 = geo.bx1, Y0 = geo.by0, Y1 = geo.by1;
+  const nx = N+1, ny = N+1;
+  const main = res.geomMask || res.main;
+  // 几何蒙版和 main 不一样（轮子被挖空了），距离场必须重算：
+  // 拿全填蒙版的 dist 去算圆环的厚度，会把整个轮子当成实心圆饼。
+  const dist = (res.anyHole || !res.geomMask) ? distanceTransform(main,W,H) : res.dist;
+  const Rloc = medialRadius(main,dist,W,H);
+  const J = res.skel;
+
+  // ---- 1. 标量场：对 0/1 蒙版做双线性采样，边界会有平滑过渡 ----
+  const val = new Float32Array(nx*ny);
+  const bil = (ax, ay) => {
+    const fx = clamp(ax, 0, W-1.001), fy = clamp(ay, 0, H-1.001);
+    const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx-ix, ty = fy-iy;
+    const g = (x,y) => main[clamp(y,0,H-1)*W + clamp(x,0,W-1)] ? 1 : 0;
+    return (g(ix,iy)*(1-tx) + g(ix+1,iy)*tx)*(1-ty)
+         + (g(ix,iy+1)*(1-tx) + g(ix+1,iy+1)*tx)*ty;
+  };
+  for (let j=0;j<ny;j++) for (let i=0;i<nx;i++){
+    val[j*nx+i] = bil(X0 + (X1-X0)*i/N, Y0 + (Y1-Y0)*j/N);
+  }
+
+  // 厚度场：内切球并集剖面 z(d) = sqrt(R² - (R-d)²)
+  // 这是"把轮廓当成一堆内切球的并集"还原出来的表面 —— 半径 R 的球在距边界 d 处
+  // 正好鼓出这么高。细肢体的 R 就是它的半宽，于是自动变成圆管；胖身体的 R 大，
+  // 自动变成椭球。之前用 z ∝ d（线性锥）得到的是棱柱，正面全平、轮廓一刀切，
+  // 看上去就是饼干模具压出来的纸板。
+  // 加一点点常数项（0.08R）是给轮廓留一圈厚度，否则边缘厚度为 0，侧看是一条刀锋。
+  const profile = (d,R) => {
+    if (R <= 1e-3) return 0;
+    const dd = Math.min(d,R), k = R-dd;
+    return Math.sqrt(Math.max(0, R*R - k*k) + 0.0064*R*R);
+  };
+  const distBil = (ax, ay, arr) => {
+    const fx = clamp(ax, 0, W-1.001), fy = clamp(ay, 0, H-1.001);
+    const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx-ix, ty = fy-iy;
+    const g = (x,y) => arr[clamp(y,0,H-1)*W + clamp(x,0,W-1)];
+    return (g(ix,iy)*(1-tx) + g(ix+1,iy)*tx)*(1-ty)
+         + (g(ix,iy+1)*(1-tx) + g(ix+1,iy+1)*tx)*ty;
+  };
+  let thGrid = new Float32Array(nx*ny);
+  for (let j=0;j<ny;j++) for (let i=0;i<nx;i++){
+    const g = j*nx+i;
+    if (val[g] < 0.5) continue;
+    const ax = X0 + (X1-X0)*i/N, ay = Y0 + (Y1-Y0)*j/N;
+    thGrid[g] = profile(distBil(ax,ay,dist), distBil(ax,ay,Rloc));
+  }
+  let thTmp = new Float32Array(nx*ny);
+  for (let pass=0; pass<1; pass++){
+    for (let j=0;j<ny;j++) for (let i=0;i<nx;i++){
+      let s=0, n=0;
+      for (let dj=-1;dj<=1;dj++) for (let di=-1;di<=1;di++){
+        const ii=i+di, jj=j+dj;
+        if (ii<0||jj<0||ii>=nx||jj>=ny) continue;
+        s += thGrid[jj*nx+ii]; n++;
+      }
+      thTmp[j*nx+i] = s/n;
+    }
+    const sw = thGrid; thGrid = thTmp; thTmp = sw;
+  }
+
+  // 二值蒙版直接取等值线会沿着像素台阶走，轮廓是锯齿状。
+  // 先轻微模糊，0.5 等值线就变成光滑曲线。
+  for (let pass=0; pass<2; pass++){
+    const tmp = new Float32Array(nx*ny);
+    for (let j=0;j<ny;j++) for (let i=0;i<nx;i++){
+      let s=0, n=0;
+      for (let dj=-1;dj<=1;dj++) for (let di=-1;di<=1;di++){
+        const ii=i+di, jj=j+dj;
+        if (ii<0||jj<0||ii>=nx||jj>=ny) continue;
+        s += val[jj*nx+ii]; n++;
+      }
+      tmp[j*nx+i] = s/n;
+    }
+    val.set(tmp);
+  }
+
+  // ---- 2. Marching Squares：顶点精确落在轮廓上，内部格子正常铺面 ----
+  // 这样轮廓是光滑的等值线，而不是"整格算/整格不算"的阶梯，
+  // 也不会在角色外面多出一圈扁平的色块花边。
+  const VX=[], VY=[], VR=[];
+  const cid = new Int32Array(nx*ny).fill(-1);
+  const hid = new Int32Array(nx*ny).fill(-1);
+  const vid = new Int32Array(nx*ny).fill(-1);
+
+  const corner = (i,j) => {
+    const g = j*nx+i;
+    if (cid[g] < 0){
+      cid[g] = VX.length;
+      const ax = X0 + (X1-X0)*i/N, ay = Y0 + (Y1-Y0)*j/N;
+      VX.push(ax); VY.push(ay);
+      VR.push(val[g] >= 0.5 ? thGrid[g] : 0);
+    }
+    return cid[g];
+  };
+  const edgeV = (ids, ax, ay, bx, by) => {
+    const g = ay*nx+ax;
+    if (ids[g] < 0){
+      const va = val[ay*nx+ax], vb = val[by*nx+bx];
+      let t = (0.5-va)/((vb-va) || 1e-6);
+      t = clamp(t, 0, 1);
+      ids[g] = VX.length;
+      VX.push(X0 + (X1-X0)*(ax + (bx-ax)*t)/N);
+      VY.push(Y0 + (Y1-Y0)*(ay + (by-ay)*t)/N);
+      VR.push(0);                  // 轮廓上厚度为 0，正反两片在这里收拢
+    }
+    return ids[g];
+  };
+
+  const tris = [];
+  for (let j=0;j<N;j++) for (let i=0;i<N;i++){
+    const cs = [[i,j],[i+1,j],[i+1,j+1],[i,j+1]];
+    const inn = cs.map(c2 => val[c2[1]*nx+c2[0]] >= 0.5);
+    if (!inn[0] && !inn[1] && !inn[2] && !inn[3]) continue;
+    const poly = [];
+    for (let e=0;e<4;e++){
+      const cx = cs[e][0], cy = cs[e][1];
+      const ex = cs[(e+1)%4][0], ey = cs[(e+1)%4][1];
+      if (inn[e]) poly.push(corner(cx,cy));
+      if (inn[e] !== inn[(e+1)%4]){
+        if (e===0) poly.push(edgeV(hid, i, j, i+1, j));
+        else if (e===1) poly.push(edgeV(vid, i+1, j, i+1, j+1));
+        else if (e===2) poly.push(edgeV(hid, i, j+1, i+1, j+1));
+        else poly.push(edgeV(vid, i, j, i, j+1));
+      }
+    }
+    for (let k=1;k+1<poly.length;k++) tris.push(poly[0], poly[k], poly[k+1]);
+  }
+
+  const nv = VX.length;
+  if (!nv || !tris.length){ skinData = null; return; }
+
+  // ---- 3. 世界坐标 / 厚度 / UV ----
+  const wx = new Float32Array(nv), wy = new Float32Array(nv);
+  const thSrc = new Float32Array(nv), th = new Float32Array(nv);
+  const uv = new Float32Array(nv*4);
+  for (let v=0;v<nv;v++){
+    wx[v] = (VX[v]-geo.cx)*geo.s;
+    wy[v] = (geo.baseY-VY[v])*geo.s;
+    thSrc[v] = VR[v];
+    // VR 里存的就是剖面高度（轮廓顶点为 0），滑杆只做整体缩放
+    th[v] = Math.min(THICK_CAP, VR[v]*inflate*geo.s);
+    const u = VX[v]/W, vv = 1 - VY[v]/H;
+    uv[v*2] = u; uv[v*2+1] = vv;
+    uv[(v+nv)*2] = u; uv[(v+nv)*2+1] = vv;
+  }
+
+  // ---- 4. 索引：正面朝 +z，背面镜像且反向 ----
+  const index = new Uint32Array(tris.length*2);
+  for (let t=0;t<tris.length;t+=3){
+    const a = tris[t], b = tris[t+1], c = tris[t+2];
+    const cr = (wx[b]-wx[a])*(wy[c]-wy[a]) - (wy[b]-wy[a])*(wx[c]-wx[a]);
+    const p0 = a, p1 = cr >= 0 ? b : c, p2 = cr >= 0 ? c : b;
+    index[t]   = p0;
+    index[t+1] = p1;
+    index[t+2] = p2;
+    index[tris.length+t]   = p0 + nv;
+    index[tris.length+t+1] = p2 + nv;
+    index[tris.length+t+2] = p1 + nv;
+  }
+
+  const pos = new Float32Array(nv*6);
+  for (let v=0;v<nv;v++){
+    pos[v*3] = wx[v]; pos[v*3+1] = wy[v]; pos[v*3+2] =  th[v];
+    pos[(v+nv)*3] = wx[v]; pos[(v+nv)*3+1] = wy[v]; pos[(v+nv)*3+2] = -th[v];
+  }
+
+  const geo3 = new THREE.BufferGeometry();
+  geo3.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  geo3.setAttribute('uv', new THREE.BufferAttribute(uv,2));
+  geo3.setIndex(new THREE.BufferAttribute(index,1));
+  geo3.computeVertexNormals();
+
+  // 静止姿态必须单独留一份。蒙皮每帧都往 pos 里写变形后的坐标，
+  // 如果下一帧再从 pos 里读，就是在"上一帧的结果"上继续变形，
+  // 误差逐帧累积，几秒后整个角色会拧成一团蠕动的麻花。
+  const restPx = wx.slice(), restPy = wy.slice();
+  const restN  = geo3.attributes.normal.array.slice();
+
+  const mat = new THREE.MeshLambertMaterial({
+    map: buildTexture(main, W, H), side: THREE.DoubleSide, transparent: false
+  });
+  mesh = new THREE.Mesh(geo3, mat);
+  mesh.frustumCulled = false;
+  (charGroup||scene).add(mesh);
+
+  // ---- 5. 蒙皮：每个顶点绑最近两根骨骼（距离反比加权）----
+  const restX = new Float32Array(J.length), restY = new Float32Array(J.length);
+  for (let j=0;j<J.length;j++){ restX[j] = J[j].x; restY[j] = J[j].y; }
+
+  const b1 = new Int16Array(nv), b2 = new Int16Array(nv);
+  const w1 = new Float32Array(nv), w2 = new Float32Array(nv);
+
+  function segDist(px,py,ax,ay,bx,by){
+    const vx = bx-ax, vy = by-ay;
+    const L2 = vx*vx+vy*vy;
+    let t = L2 > 1e-9 ? ((px-ax)*vx + (py-ay)*vy)/L2 : 0;
+    t = clamp(t,0,1);
+    const dx = px-(ax+vx*t), dy = py-(ay+vy*t);
+    return Math.hypot(dx,dy);
+  }
+
+  for (let v=0;v<nv;v++){
+    if (J.length < 2){ b1[v]=0; b2[v]=0; w1[v]=1; w2[v]=0; continue; }
+    let d1 = Infinity, d2 = Infinity, i1 = 0, i2 = 0;
+    for (let j=1;j<J.length;j++){
+      const p = J[j].par;
+      const dd = segDist(wx[v], wy[v], restX[p], restY[p], restX[j], restY[j]);
+      if (dd < d1){ d2 = d1; i2 = i1; d1 = dd; i1 = j; }
+      else if (dd < d2){ d2 = dd; i2 = j; }
+    }
+    b1[v] = i1;
+    b2[v] = (i2 && d2 < Infinity) ? i2 : i1;
+    const s1 = 1/(d1+1e-4), s2 = (b2[v]!==i1) ? 1/(d2+1e-4) : 0;
+    const tot = s1+s2 || 1;
+    w1[v] = s1/tot; w2[v] = s2/tot;
+  }
+
+  skinData = {J, restX, restY, b1, b2, w1, w2, nv, pos, baseZ: th, thSrc, scaleS: geo.s,
+              restPx, restPy, restN, nrm: geo3.attributes.normal,
+              cls: res.cls, rig: Object.assign(analyzeRig(J, restX, restY),
+                                      {family: FAMILY[res.cls] || 'blob'}),
+              gaitPhase: 0, wheelPhase: 0, lastT: 0};
+
+  // 骨骼线
+  const bpos = new Float32Array((J.length-1)*6);
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', new THREE.BufferAttribute(bpos,3));
+  boneLines = new THREE.LineSegments(bg, new THREE.LineBasicMaterial({color:0x2f7fd8, depthTest:false, transparent:true, opacity:0.85}));
+  boneLines.frustumCulled = false;
+  boneLines.visible = showBones;
+  (charGroup||scene).add(boneLines);
+
+  skinData.bpos = bpos;
+
+  // 调试钩子：排查"动作落到哪条骨链上"用
+  window.__dm = () => ({
+    cls: skinData.cls, family: skinData.rig.family,
+    bx: +skinData.rig.bx.toFixed(3), by: +skinData.rig.by.toFixed(3),
+    chains: skinData.rig.chains.map(c => ({
+      role: c.role, side: c.side,
+      len: +c.len.toFixed(3),
+      n: c.joints.length,
+      x: +c.rootX.toFixed(3), y: +c.rootY.toFixed(3)
+    })),
+    wheels: skinData.rig.wheels.length
+  });
+}
+
+/* =========================================================
+   9.5 标准动作库（14 个标准动作）
+   ---------------------------------------------------------
+   这 14 个动作是从游戏 src/core/baseEntities.ts 里 17 个角色的
+   手写 更新() 归纳出来的。原角色没有骨骼动画资产：每个类自己
+   逐帧算躯干位移/旋转/肉体缩放/摆幅，所以搬不过来。
+
+   这里拆成两层：
+     evalAction()  只算"通道"（躯干怎么动、摆幅多大），与骨架无关
+     poseJoints()  把通道按骨架家族落到具体骨头上
+   换骨架不影响动作，换动作不影响骨架 —— 这就是"标准动作骨架"。
+
+   被剥掉的原角色私货（用户 2026-11-19 指出）：
+     葱仔仔的长叶发、轮椅大圣的瘫痪上半身、喉囊/舌头/眼球/仪表针
+     —— 这些是"某个角色长什么样"，不是"标准动作怎么动"。
+   ========================================================= */
+const ACTION_LIST = ['趴着不动','起步抖动','拐弯歪身子','急刹车','打晕晃头',
+                     '小喷','连喷','大喷','撞车震飞','冲线','飞天悬空',
+                     '向左捣乱','向右捣乱','复位'];
+
+// 每个动作的自然时长（秒），循环演示与相位归一用
+const ACTION_DUR = {
+  '趴着不动':3.2, '起步抖动':3.0, '拐弯歪身子':2.6, '急刹车':0.9,
+  '打晕晃头':2.0, '小喷':0.7,  '连喷':1.1,  '大喷':1.5,
+  '撞车震飞':1.2, '冲线':2.4,  '飞天悬空':2.4, '向左捣乱':0.72,
+  '向右捣乱':0.72, '复位':1.15
+};
+
+// 形态 → 骨架家族。家族决定"通道怎么落到骨头上"。
+//   biped 双足直立 / quad 四足（含多足、蠕动）/ wheel 轮式 / blob 团块
+const FAMILY = {
+  human:'biped', longleg:'biped', longarm:'biped', weapon:'biped', sprite:'biped',
+  frog:'quad',   horse:'quad',   multileg:'quad', worm:'quad',
+  wheel4:'wheel', wheel2:'wheel', moto:'wheel',
+  sphere:'blob', slime:'blob', head:'blob', cylinder:'blob', wing:'blob'
+};
+
+function blankCh(){
+  return { rootX:0, rootY:0, rotX:0, rotY:0, rotZ:0,
+           sx:1, sy:1, sz:1,
+           swing:0.10, stand:0, lean:0, lift:0, airborne:0,
+           kick:0, kickLift:0, kickTwist:0, kickDir:0, hop:0 };
+}
+
+// 三段侧踹（照搬游戏里的 计算三段侧踹阶段）：
+// 抬腿折膝 → 扭胯把脚掌对准侧面 → 猛然伸直蹬出去 → 收回
+function 三段侧踹(相01){
+  const s = v => { const c = clamp01(v); return c*c*(3-2*c); };
+  if (相01 < 0.18){ const k = s(相01/0.18); return {抬腿度:k, 屈膝度:k, 扭胯度:0, 蹬腿度:0}; }
+  if (相01 < 0.36){ const k = s((相01-0.18)/0.18); return {抬腿度:1, 屈膝度:1, 扭胯度:k, 蹬腿度:0}; }
+  if (相01 < 0.48){ const k = s((相01-0.36)/0.12); return {抬腿度:1, 屈膝度:1-k*0.96, 扭胯度:1, 蹬腿度:k}; }
+  if (相01 < 0.66) return {抬腿度:1, 屈膝度:0.04, 扭胯度:1, 蹬腿度:1};
+  const r = 1 - s((相01-0.66)/0.34);
+  return {抬腿度:r, 屈膝度:0.04*r + 0.55*r*(1-r)*4, 扭胯度:r, 蹬腿度:r*r};
+}
+
+// 14 个标准动作 → 通道。与骨架无关，画什么形态都用这一份。
+function evalAction(name, t){
+  const ch = blankCh();
+  const dur = ACTION_DUR[name] || 1;
+  const ta = ((t % dur) + dur) % dur;    // 动作内的秒数（包络类要重启）
+  const p  = ta / dur;                   // 0..1 相位
+
+  switch (name){
+    case '趴着不动':
+      ch.rootY = Math.sin(t*3)*0.04;
+      ch.swing = 0.10;
+      break;
+
+    case '起步抖动': {
+      // 3 秒三段：呼吸鼓动 → 高频发抖 → 蓄力下压
+      const q = ((t % 3) + 3) % 3;
+      if (q < 1){
+        ch.rootY = 0.02 + Math.sin(q*Math.PI*2)*0.04;
+        ch.rotX = -0.05;
+        ch.sx = ch.sz = 1 + Math.sin(q*Math.PI*2)*0.05;
+        ch.sy = 1 - Math.sin(q*Math.PI*2)*0.03;
+        ch.swing = 0.25;
+      } else if (q < 2){
+        const q2 = q - 1;
+        ch.rootY = 0.04 + Math.abs(Math.sin(q2*10))*0.06;
+        ch.rotZ = Math.sin(q2*10)*0.10;
+        ch.swing = 0.45;
+      } else {
+        const q3 = q - 2, 震 = Math.sin(q3*40)*0.025;
+        ch.rootY = -0.06 + 震;
+        ch.rotX = 0.24 + 震*2;
+        ch.sy = 1.10; ch.sx = 1.05;      // 蓄力下压
+        ch.swing = 0.12;
+      }
+      break;
+    }
+
+    case '拐弯歪身子':
+      // 游戏里歪多少由转向角驱动；演示里没有方向盘，用惯性器的模拟值
+      ch.lean = Math.tanh(Math.sin(t*2.2)*1.9);
+      ch.swing = 0.88;
+      break;
+
+    case '急刹车':
+      ch.rotX = -Math.exp(-ta*5)*Math.sin(ta*14)*0.40;
+      ch.sz = 0.84; ch.sy = 0.78; ch.rootY = 0.02;
+      ch.swing = 0.05;
+      break;
+
+    case '打晕晃头':
+      ch.rotZ = Math.sin(t*7)*0.52;
+      ch.rotX = Math.cos(t*5)*0.32;
+      ch.swing = 0.22;
+      break;
+
+    case '小喷': ch.sz = 1.10; ch.swing = 1.05; ch.stand = 1; break;
+    case '连喷': ch.sz = 1.18; ch.sy = 0.95; ch.swing = 1.15; ch.stand = 1; break;
+    case '大喷': ch.sz = 1.24; ch.sy = 0.92; ch.swing = 1.25; ch.stand = 1; break;
+
+    case '撞车震飞': {
+      const 震 = Math.exp(-ta*5);
+      ch.sy = 0.65 + (1-震)*0.35;
+      ch.sx = 1.28 - (1-震)*0.28;
+      ch.rotZ = Math.sin(ta*32)*震*0.62;
+      ch.rootY = 0.16 + Math.abs(Math.sin(ta*22))*0.34;
+      ch.swing = 0;
+      break;
+    }
+
+    case '冲线': {
+      const 欢跳 = Math.abs(Math.sin(t*6.2));
+      ch.stand = 1; ch.hop = 欢跳;
+      ch.rotX = 0.08 - 欢跳*0.08;
+      ch.rotY = Math.sin(t*5.2)*0.36;
+      ch.rotZ = Math.sin(t*9.5)*0.14;
+      ch.rootY = 0.12 + 欢跳*0.72;
+      ch.swing = 0;
+      break;
+    }
+
+    case '飞天悬空':
+      ch.lift = 1; ch.airborne = 1;
+      ch.rootY = 1.05 + Math.sin(t*4.5)*0.16;
+      ch.rotX = -0.18 + Math.sin(t*5.2)*0.10;
+      ch.rotZ = Math.cos(t*4.2)*0.14;
+      ch.sx = 1.06; ch.sy = 1.12; ch.sz = 1.04;
+      ch.swing = 0;
+      break;
+
+    case '向左捣乱': case '向右捣乱': {
+      const dir = name === '向左捣乱' ? 1 : -1;
+      const k = 三段侧踹(p);
+      ch.kick = k.蹬腿度; ch.kickLift = k.抬腿度;
+      ch.kickTwist = k.扭胯度; ch.kickDir = dir;
+      ch.rootX = -dir*0.14*k.扭胯度 + dir*0.26*k.蹬腿度;
+      ch.rootY = 0.08 + 0.14*k.抬腿度 + 0.22*k.蹬腿度;
+      ch.rotZ = dir*(0.16*k.扭胯度 + 0.34*k.蹬腿度);
+      ch.rotY = dir*(-0.18*k.扭胯度 + 0.46*k.蹬腿度);
+      ch.rotX = -0.10*k.蹬腿度;
+      ch.swing = 0;
+      break;
+    }
+
+    case '复位': {
+      // 抛物线飞回 → 肚皮拍地压扁 → 打嗝弹起。
+      // 游戏里横向 1.75 是"飞出赛道"，预览镜头装不下，缩到 0.62 倍。
+      const 位 = p, POS = 0.62;
+      if (位 < 0.68){
+        const q = 位/0.68, e = q*q*(3-2*q);
+        ch.rootX = -1.75*POS*(1-e);
+        ch.rootY = Math.sin(q*Math.PI)*1.75*POS;
+        ch.rotX = 0.28 + Math.sin(q*Math.PI)*0.24;
+        ch.rotZ = Math.sin(q*Math.PI*2)*0.24;
+        ch.rotY = (1-e)*0.42;
+        ch.sx = 0.88; ch.sy = 1.18; ch.sz = 0.94;
+        ch.airborne = 1;
+      } else if (位 < 0.84){
+        const s = Math.sin(((位-0.68)/0.16)*Math.PI);
+        ch.rootY = -0.05*s;
+        ch.sx = 1 + s*0.52;
+        ch.sy = Math.max(0.48, 1 - s*0.48);
+        ch.sz = 1 + s*0.42;
+      } else {
+        const b = Math.sin(((位-0.84)/0.16)*Math.PI);
+        ch.rootY = b*0.44;
+        ch.rotX = -b*0.26;
+        ch.sx = 1 - b*0.14; ch.sy = 1 + b*0.22; ch.sz = 1 - b*0.10;
+      }
+      ch.swing = 0;
+      break;
+    }
+  }
+  return ch;
+}
+
+// 把一棵任意形状的关节树拆成"链"：从身体往外走，遇到分叉就断开。
+// 返回每条链的关节点、左右侧、长度，以及轮子单独一列。
+function analyzeRig(J, restX, restY){
+  const n = J.length;
+  const kids = [];
+  for (let j=0;j<n;j++) kids.push([]);
+  for (let j=1;j<n;j++) if (J[j].par >= 0) kids[J[j].par].push(j);
+
+  let bx=0, by=0, bn=0;
+  for (let j=0;j<n;j++) if (J[j].role === 'body'){ bx += restX[j]; by += restY[j]; bn++; }
+  if (!bn){ for (let j=0;j<n;j++){ bx += restX[j]; by += restY[j]; bn++; } }
+  bx /= Math.max(1,bn); by /= Math.max(1,bn);
+
+  let y0 = Infinity, y1 = -Infinity;
+  for (let j=0;j<n;j++){ if (restY[j] < y0) y0 = restY[j]; if (restY[j] > y1) y1 = restY[j]; }
+  const spanY = Math.max(1e-3, y1 - y0);
+
+  const chains = [], wheels = [];
+  const used = new Uint8Array(n);
+
+  function walk(start){
+    const joints = [start];
+    used[start] = 1;
+    let cur = start;
+    for (let guard=0; guard<128; guard++){
+      const nx = kids[cur].filter(c => !used[c]);
+      if (nx.length !== 1) break;
+      used[nx[0]] = 1; joints.push(nx[0]); cur = nx[0];
+    }
+    return joints;
+  }
+
+  for (let j=1;j<n;j++){
+    if (used[j]) continue;
+    const p = J[j].par;
+    const 是链根 = p < 0 || J[p].role === 'body' || kids[p].length > 1;
+    if (!是链根) continue;
+    const joints = walk(j);
+    const pp = p >= 0 ? p : 0;
+    const len = Math.hypot(restX[j]-restX[pp], restY[j]-restY[pp]);
+    const side = restX[j] > bx + 1e-6 ? 1 : (restX[j] < bx - 1e-6 ? -1 : 0);
+    const rec = {joints, side, len, role:J[j].role, rootX:restX[j], rootY:restY[j]};
+    if (J[j].role === 'wheel') wheels.push(rec);
+    else chains.push(rec);
+  }
+  return {chains, wheels, bx, by, spanY};
+}
+
+/* ---- 动画：通道 → 骨头 ---- */
+function poseJoints(t){
+  const S = skinData;
+  if (!S) return null;
+  const J = S.J, n = J.length, R = S.rig;
+  const px = new Float32Array(n), py = new Float32Array(n);
+  const acc = new Float32Array(n);
+  const ang = new Float32Array(n);
+
+  // t 是全局连续时间（振荡类动作不跳变），tRel 是"本动作开始到现在"
+  // （包络类动作要能从 0 重启）
+  const tRel = Math.max(0, t - actT0);
+  const ch = evalAction(animAction, tRel);
+  const fam = (R && R.family) || 'blob';
+
+  // 步态相位：按真实增量累积，掉帧也不会变速
+  const dt = Math.min(0.05, Math.max(0.001, t - (S.lastT || t)));
+  S.lastT = t;
+  S.gaitPhase  = (S.gaitPhase  || 0) + (5.0 + ch.swing*8.0) * dt;
+  S.wheelPhase = (S.wheelPhase || 0) + (2.0 + ch.swing*9.0) * dt;
+
+  if (R && (fam === 'biped' || fam === 'quad')){
+    // 肢体链的挑法：
+    //  - 模板骨架（procedural）的 role 已经写明 leg/arm，直接用
+    //  - 从画上细化出来的骨架只有 'limb'，得靠几何判断：
+    //      中线上那条是脊柱，不是肢体；太短/单节的毛刺也不算肢体。
+    //    不加这两条限制，脊柱会被当成"手臂"摆起来，整个上半身跟着歪；
+    //    分叉点上的小残桩还会被当成腿，一踹就把半个身子甩出去。
+    const minLen = 0.06 * (R.spanY || 1);
+    const 在中间 = c => Math.abs(c.rootX - R.bx) < minLen * 0.7;
+    const limbs = R.chains
+      .filter(c => {
+        if (c.role === 'body') return false;
+        if (c.role === 'leg' || c.role === 'arm') return c.len > 1e-3;
+        return !在中间(c) && c.joints.length >= 2 && c.len >= minLen;
+      })
+      .map(c => Object.assign({}, c, {
+        是臂: c.role === 'arm' || (c.role === 'limb' && c.rootY > R.by)
+      }))
+      .sort((a,b) => a.rootX - b.rootX);
+
+    const 腿 = limbs.filter(c => !c.是臂);
+    const 臂 = limbs.filter(c => c.是臂);
+    // 长臂形是靠两条手臂撑地狂奔的，腿只是挂着 —— 让它臂当腿用
+    const 臂当腿 = (S.cls === 'longarm');
+
+    腿.forEach((c,i) => {
+      const 相 = S.gaitPhase + (i % 2 ? Math.PI : 0);
+      let a = Math.sin(相) * 0.52 * ch.swing;
+      if (ch.kickLift > 0) a *= 0.15;          // 踹的时候腿不摆
+      ang[c.joints[0]] += a;
+      if (c.joints.length > 2){
+        ang[c.joints[1]] += -a*0.45 + Math.max(0, Math.sin(相))*0.22*ch.swing;
+      }
+    });
+
+    臂.forEach((c,i) => {
+      const 相 = S.gaitPhase + (i % 2 ? Math.PI : 0) + Math.PI;
+      const 倍 = 臂当腿 ? 1.0 : 0.55;
+      ang[c.joints[0]] += Math.sin(相) * 0.46 * ch.swing * 倍;
+      if (c.joints.length > 2) ang[c.joints[1]] += -Math.sin(相)*0.28*ch.swing*倍;
+    });
+
+    // 侧踹：挑最靠攻击方向的那条腿（按离中线的距离挑，不按 side 挑，
+    // 否则中心线上的残桩 side=1 会抢先被选中）
+    if (ch.kickLift > 0 && 腿.length){
+      let 目标 = null, 最佳 = -1;
+      for (const c of 腿){
+        if (c.joints.length < 2) continue;
+        const 向 = (c.rootX - R.bx) * ch.kickDir;   // 越往攻击方向越大
+        const 分 = 向 + Math.abs(c.rootX - R.bx) * 0.5;
+        if (分 > 最佳){ 最佳 = 分; 目标 = c; }
+      }
+      if (目标){
+        ang[目标.joints[0]] = ch.kickDir * (0.30*ch.kickLift + 1.05*ch.kick);
+        if (目标.joints.length > 1){
+          ang[目标.joints[1]] = -1.10*ch.kickLift*(1-ch.kickTwist) + 0.35*ch.kickTwist;
+        }
+      }
+    }
+  }
+
+  if (R && fam === 'wheel'){
+    for (const w of R.wheels) ang[w.joints[0]] += S.wheelPhase;
+  }
+
+  // 团块：没有可摆的肢体，就整个身子晃（幅度小，别看着像抽搐）
+  if (fam === 'blob'){
+    ch.rotZ += Math.sin(t*2.1) * 0.06 * Math.max(0.5, ch.swing);
+  }
+
+  // ---- 累加成关节位置（J 的顺序天然父先子后）----
+  for (let j=0;j<n;j++){
+    if (J[j].par < 0){
+      px[j] = S.restX[j]; py[j] = S.restY[j]; acc[j] = 0;
+    } else {
+      const p = J[j].par;
+      const ox = S.restX[j]-S.restX[p], oy = S.restY[j]-S.restY[p];
+      acc[j] = clamp(acc[p] + ang[j], -2.2, 2.2);   // 安全限幅，别把网格撕开
+      const c = Math.cos(acc[j]), s = Math.sin(acc[j]);
+      px[j] = px[p] + ox*c - oy*s;
+      py[j] = py[p] + ox*s + oy*c;
+    }
+  }
+
+  // ---- 整体变换：挤压 → 画面内旋转(rotZ) → 平移 ----
+  // rotX/rotY 是"画面外"的两个轴，交给 charGroup 的 Three.js 旋转，
+  // 蒙皮只处理二维能表达的部分，否则会跟 3D 组旋转打架。
+  const cx = R ? R.bx : 0, cy = R ? R.by : CHAR_H*0.5;
+  const rz = ch.rotZ + ch.lean*0.34;
+  const cr = Math.cos(rz), sr = Math.sin(rz);
+  const sxs = ch.sx, sys = ch.sy;
+  for (let j=0;j<n;j++){
+    const x = (px[j]-cx)*sxs, y = (py[j]-cy)*sys;
+    px[j] = cx + x*cr - y*sr + ch.rootX;
+    py[j] = cy + x*sr + y*cr + ch.rootY;
+  }
+
+  if (charGroup){
+    charGroup.rotation.x = ch.rotX;
+    charGroup.rotation.y = ch.rotY;
+  }
+  S.lastCh = ch;      // 给镜头跟随用
+  return {px, py, ch};
+}
+
+function applySkin(pose){
+  const S = skinData;
+  if (!S || !pose) return;
+  const {J, restX, restY, b1, b2, w1, w2, nv, pos, baseZ, restPx, restPy, restN} = S;
+  const {px, py} = pose;
+
+  // 预计算每根骨骼的当前坐标系，以及从静止到当前的旋转（给法线用）
+  const A2x = new Float32Array(J.length), A2y = new Float32Array(J.length);
+  const B2x = new Float32Array(J.length), B2y = new Float32Array(J.length);
+  const co  = new Float32Array(J.length), si = new Float32Array(J.length);
+  for (let j=1;j<J.length;j++){
+    const p = J[j].par;
+    A2x[j] = px[p]; A2y[j] = py[p];
+    let bx = px[j]-px[p], by = py[j]-py[p];
+    const L = Math.hypot(bx,by) || 1;
+    B2x[j] = bx/L; B2y[j] = by/L;
+    let ax = restX[j]-restX[p], ay = restY[j]-restY[p];
+    const L2 = Math.hypot(ax,ay) || 1;
+    ax /= L2; ay /= L2;
+    co[j] = ax*B2x[j] + ay*B2y[j];
+    si[j] = ax*B2y[j] - ay*B2x[j];
+  }
+
+  function tf(j, x, y, out){
+    const p = J[j].par;
+    let ax = restX[j]-restX[p], ay = restY[j]-restY[p];
+    const L = Math.hypot(ax,ay) || 1;
+    ax /= L; ay /= L;
+    const dx = x-restX[p], dy = y-restY[p];
+    const u = dx*ax + dy*ay;
+    const v = -dx*ay + dy*ax;
+    out[0] = A2x[j] + u*B2x[j] - v*B2y[j];
+    out[1] = A2y[j] + u*B2y[j] + v*B2x[j];
+  }
+
+  const t1 = [0,0], t2 = [0,0];
+  const nrm = S.nrm ? S.nrm.array : null;
+  for (let v=0;v<nv;v++){
+    // 关键：从静止坐标读，绝不从 pos 读
+    const x = restPx[v], y = restPy[v], z = baseZ[v];
+    const j1 = b1[v], j2 = b2[v];
+    let rx, ry;
+    if (j1 <= 0){
+      rx = x; ry = y;
+    } else {
+      tf(j1, x, y, t1);
+      if (j2 > 0 && j2 !== j1){
+        tf(j2, x, y, t2);
+        rx = t1[0]*w1[v] + t2[0]*w2[v];
+        ry = t1[1]*w1[v] + t2[1]*w2[v];
+      } else { rx = t1[0]; ry = t1[1]; }
+    }
+    pos[v*3] = rx; pos[v*3+1] = ry;
+    pos[(v+nv)*3] = rx; pos[(v+nv)*3+1] = ry;
+    pos[v*3+2] = z;
+    pos[(v+nv)*3+2] = -z;
+
+    // 法线跟着骨骼一起转，否则肢体动了光影不动，看起来像贴图在滑动
+    if (nrm){
+      for (let side=0; side<2; side++){
+        const o = (v + side*nv)*3;
+        const ox0 = restN[o], oy0 = restN[o+1], oz0 = restN[o+2];
+        if (j1 <= 0){ nrm[o]=ox0; nrm[o+1]=oy0; nrm[o+2]=oz0; continue; }
+        const c1 = co[j1], s1 = si[j1];
+        const nx1 = ox0*c1 - oy0*s1, ny1 = ox0*s1 + oy0*c1;
+        if (j2 > 0 && j2 !== j1){
+          const c2 = co[j2], s2 = si[j2];
+          const nx2 = ox0*c2 - oy0*s2, ny2 = ox0*s2 + oy0*c2;
+          const wA = w1[v], wB = w2[v];
+          nrm[o]   = nx1*wA + nx2*wB;
+          nrm[o+1] = ny1*wA + ny2*wB;
+          nrm[o+2] = oz0;
+        } else { nrm[o] = nx1; nrm[o+1] = ny1; nrm[o+2] = oz0; }
+      }
+    }
+  }
+  mesh.geometry.attributes.position.needsUpdate = true;
+  if (nrm) S.nrm.needsUpdate = true;
+
+  if (boneLines && boneLines.visible){
+    const bp = S.bpos;
+    for (let j=1;j<J.length;j++){
+      const p = J[j].par;
+      bp[(j-1)*6]   = px[p]; bp[(j-1)*6+1] = py[p]; bp[(j-1)*6+2] = 0.05;
+      bp[(j-1)*6+3] = px[j]; bp[(j-1)*6+4] = py[j]; bp[(j-1)*6+5] = 0.05;
+    }
+    boneLines.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+let t0 = performance.now();
+let lastCW = 0, lastCH = 0;
+
+// 拖动厚度滑杆时重算 baseZ 并立刻重新蒙皮（不重建网格，保持流畅）
+function updateThickness(){
+  const S = skinData;
+  if (!S) return;
+  for (let v=0; v<S.nv; v++){
+    S.baseZ[v] = Math.min(THICK_CAP, S.thSrc[v] * inflate * S.scaleS);
+  }
+  applySkin(poseJoints((performance.now() - t0)/1000));
+}
+function loop(){
+  requestAnimationFrame(loop);
+  const t = (performance.now() - t0)/1000;
+  // 首帧/布局变化时补一次尺寸，避免 clientHeight 为 0 时相机 aspect 变成 NaN
+  const vc = $('#view');
+  if (renderer && vc && (vc.clientWidth !== lastCW || vc.clientHeight !== lastCH)){
+    lastCW = vc.clientWidth; lastCH = vc.clientHeight;
+    resize3();
+  }
+  if (autoSpin) camTheta += 0.0045;
+  if (mesh && skinData){
+    if (animAuto){
+      const dur = ACTION_DUR[animAction] || 1;
+      if (t - actT0 > dur + 0.35){
+        const i = ACTION_LIST.indexOf(animAction);
+        setAction(ACTION_LIST[(i+1) % ACTION_LIST.length], true);
+      }
+    }
+    const pose = poseJoints(t);
+    applySkin(pose);
+  }
+  if (camera){
+    // 镜头跟着动作走：冲线/飞天/复位会把角色抬起来甩出去，
+    // 固定 lookAt 会把脑袋切出画外。这里平滑跟随，别硬跟。
+    const ch = skinData && skinData.lastCh;
+    const 抬 = ch ? clamp(ch.rootY, 0, 1.4) : 0;
+    const 横 = ch ? clamp(ch.rootX, -1.2, 1.2) : 0;
+    const 远 = camDist * (1 + 抬*0.26);
+    camLookY += ((1.0 + 抬*0.52) - camLookY) * 0.12;
+    camLookX += (横*0.55 - camLookX) * 0.12;
+    camDistNow += (远 - camDistNow) * 0.12;
+    camera.position.set(
+      camLookX + Math.sin(camTheta)*Math.cos(camPhi)*camDistNow,
+      camLookY + Math.sin(camPhi)*camDistNow,
+      Math.cos(camTheta)*Math.cos(camPhi)*camDistNow
+    );
+    camera.lookAt(camLookX, camLookY, 0);
+  }
+  if (renderer && scene && camera) renderer.render(scene, camera);
+}
+
+/* 视角拖动 */
+(function(){
+  const cv = $('#view');
+  let drag = false, lx = 0, ly = 0;
+  cv.addEventListener('pointerdown', e => { drag = true; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    camTheta -= (e.clientX - lx) * 0.008;
+    camPhi = clamp(camPhi + (e.clientY - ly) * 0.006, -0.25, 1.05);
+    lx = e.clientX; ly = e.clientY;
+  });
+  cv.addEventListener('pointerup', () => drag = false);
+  cv.addEventListener('pointercancel', () => drag = false);
+})();
+
+/* =========================================================
+   10. 控件绑定
+   ========================================================= */
+/* 视图：自动 / 正面 / 侧面。手动指定后重算一次，骨架和 3D 都跟着变。 */
+function setViewForce(v){
+  viewForce = v;
+  if (cur) { cur.pick = null; }   // 强制重算时不要沿用上次手选的类别
+  scheduleAnalyze(true);
+}
+$('#vAuto').onclick  = () => setViewForce(null);
+$('#vFront').onclick = () => setViewForce('front');
+$('#vSide').onclick  = () => setViewForce('side');
+
+$('#bSpin').onclick = function(){ autoSpin = !autoSpin; this.classList.toggle('on', autoSpin); };
+$('#bBones').onclick = function(){
+  showBones = !showBones;
+  this.classList.toggle('on', showBones);
+  if (boneLines) boneLines.visible = showBones;
+};
+/* ---- 14 个标准动作的选择条 ---- */
+const actBtns = {};
+function setAction(name, fromAuto){
+  if (!ACTION_DUR[name]) return;
+  animAction = name;
+  actT0 = (performance.now() - t0)/1000;
+  for (const k in actBtns) actBtns[k].classList.toggle('on', k === name);
+  if (!fromAuto) setAutoAction(false);
+}
+function setAutoAction(v){
+  animAuto = v;
+  $('#bActAuto').classList.toggle('on', v);
+}
+(function buildActBar(){
+  const bar = $('#actBar');
+  if (!bar) return;
+  ACTION_LIST.forEach(name => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.onclick = () => setAction(name);
+    bar.appendChild(b);
+    actBtns[name] = b;
+  });
+  actBtns[animAction].classList.add('on');
+})();
+$('#bActAuto').onclick = () => setAutoAction(!animAuto);
+
+$('#thick').addEventListener('input', function(){
+  inflate = parseFloat(this.value) || 0.85;
+  $('#thickV').textContent = inflate.toFixed(2);
+  updateThickness();
+});
+
+/* =========================================================
+   11. 启动
+   ========================================================= */
+initThree();
+loop();
+// 默认载入一个示例
+setTimeout(() => {
+  clearPad();
+  PRESETS['人形']();
+  hasInk = true;
+  $('#padHint').classList.add('hide');
+  analyze();
+}, 120);
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      window.addEventListener('error', function(e) {
+        if ((e.filename && e.filename.indexOf('chrome-extension:') !== -1) ||
+            (e.error && e.error.stack && e.error.stack.indexOf('chrome-extension:') !== -1) ||
+            (e.message && e.message.indexOf('cross-origin frame') !== -1)) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          return true;
+        }
+      }, true);
+      window.addEventListener('unhandledrejection', function(e) {
+        if (e.reason && ((e.reason.stack && e.reason.stack.indexOf('chrome-extension:') !== -1) ||
+            (e.reason.message && e.reason.message.indexOf('cross-origin frame') !== -1))) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          return true;
+        }
+      }, true);
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>区区飞车</title>
+    <meta name="description" content="区区飞车 · 画什么长什么样的奇行种竞速游戏" />
+    <meta property="og:title" content="区区飞车" />
+    <meta property="og:description" content="区区飞车 · 画什么长什么样的奇行种竞速游戏" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
