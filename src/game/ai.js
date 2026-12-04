@@ -346,7 +346,7 @@ export class AICar {
     this.s = 0;
     const w = this.model?.userData?.wacky;
     if (w) {
-      w.设置动作('复位');
+      w.设置动作('复活');
       w.动作计时 = 0;
     }
     return true;
@@ -482,7 +482,7 @@ export class AICar {
     this.latV = 0;
     const w = this.model?.userData?.wacky;
     if (w) {
-      w.设置动作('撞车震飞');
+      w.设置动作('失控');
       w.动作计时 = 0;
     }
   }
@@ -495,7 +495,7 @@ export class AICar {
     this.attackCd = (1.5 + (1.2 - this.skill) * 1.4) * cdScale;
     this.attackHit.clear();
     const w = this.model?.userData?.wacky;
-    if (w && (w.当前动作 === '向左捣乱' || w.当前动作 === '向右捣乱')) {
+    if (w && (w.当前动作 === '左攻击' || w.当前动作 === '右攻击')) {
       w.动作计时 = 0;
     }
     return true;
@@ -2311,22 +2311,23 @@ export class AICar {
       u.root.rotation.set(0, 0, 0);
     }
     if (u.wacky) {
-      let act = '趴着不动';
-      if (inTrainFlight || inBlastTumble) act = '撞车震飞';
-      else if (opts.isCountdown && !this.isKidneyGuard) act = '起步抖动';
-      else if (stunnedPolice) act = stunT < 1.65 ? '打晕晃头' : '趴着不动';
-      else if (knockedGuard) act = this.guardState === 'gettingUp' ? '趴着不动' : '打晕晃头';
-      else if (this.spinAng > 0) act = '撞车震飞';
-      else if (this.finished) act = '冲线';
-      else if (this.resetT > 0) act = '复位';
-      else if (this.attackT > 0) act = this.attackDir > 0 ? '向左捣乱' : '向右捣乱';
-      else if (this.flyHeight > 0) act = '飞天悬空';
-      else if (this.nitroTime > 0 && (this.smallBoost > 0 || Math.abs(this.s) > 28)) act = '连喷';
-      else if (this.nitroTime > 0) act = '大喷';
-      else if (this.smallBoost > 0.75) act = '连喷';
-      else if (this.smallBoost > 0 || this.padTime > 0 || this.startBoost > 0) act = '小喷';
-      else if (this.drifting || Math.abs(this.leanVis) > 0.22) act = '拐弯歪身子';
-      else act = '趴着不动';
+      let act = '待机';
+      if (inTrainFlight || inBlastTumble) act = '失控';
+      else if (opts.isCountdown && !this.isKidneyGuard) act = '行走';
+      else if (stunnedPolice) act = stunT < 1.65 ? '眩晕' : '待机';
+      else if (knockedGuard) act = this.guardState === 'gettingUp' ? '待机' : '眩晕';
+      else if (this.spinAng > 0) act = '失控';
+      else if (this.finished) act = '庆祝';
+      else if (this.resetT > 0) act = '复活';
+      else if (this.attackT > 0) act = this.attackDir > 0 ? '左攻击' : '右攻击';
+      else if (this.flyHeight > 0) act = '滞空';
+      else if (this.nitroTime > 0 && (this.smallBoost > 0 || Math.abs(this.s) > 28)) act = '中加速';
+      else if (this.nitroTime > 0) act = '大加速';
+      else if (this.smallBoost > 0.75) act = '中加速';
+      else if (this.smallBoost > 0 || this.padTime > 0 || this.startBoost > 0) act = '小加速';
+      else if (this.drifting || Math.abs(this.leanVis) > 0.22) act = this.leanVis >= 0 ? '左拐' : '右拐';
+      else if (Math.abs(this.s) < 1) act = '待机';
+      else act = '行走';
       u.wacky.设置动作(act);
 
       // AI车辆核心受力分析与地面高度补偿

@@ -247,7 +247,7 @@ export class PlayerCar {
     this.s = 0;
     const w = this.model?.userData?.wacky;
     if (w) {
-      w.设置动作('复位');
+      w.设置动作('复活');
       w.动作计时 = 0;
     }
     return true;
@@ -388,7 +388,7 @@ export class PlayerCar {
     this.s = 0;
     const w = this.model?.userData?.wacky;
     if (w) {
-      w.设置动作('撞车震飞');
+      w.设置动作('失控');
       w.动作计时 = 0;
     }
   }
@@ -400,7 +400,7 @@ export class PlayerCar {
     this.attackCd = 0.78;
     this.attackHit.clear();
     const w = this.model?.userData?.wacky;
-    if (w && (w.当前动作 === '向左捣乱' || w.当前动作 === '向右捣乱')) {
+    if (w && (w.当前动作 === '左攻击' || w.当前动作 === '右攻击')) {
       w.动作计时 = 0;
     }
     this.emit('attackStart', { dir: this.attackDir });
@@ -2003,36 +2003,35 @@ export class PlayerCar {
         ? clamp(1 - this.resetPoseT / (this.resetDur || 0.88), 0.68, 1)
         : 0;
     if (u.wacky) {
-      let act = '趴着不动';
+      let act = '待机';
       if (inTrainFlight) {
-        act = '撞车震飞';
+        act = '失控';
       } else if (opts.isCountdown) {
         if (!opts.waitCancelled) {
-          act = '起步抖动';
+          act = '行走';
         } else if (this.rawInput?.down) {
-          act = '急刹车';
+          act = '急停';
         } else if (this.rawInput?.left || this.rawInput?.right) {
-          act = '拐弯歪身子';
+          act = this.rawInput?.left ? '左拐' : '右拐';
         } else {
-          act = '趴着不动';
+          act = '待机';
         }
       } else {
         const rawUp = this.rawInput?.up;
-        if (this.impact > 3 || this.spin > 0) act = '撞车震飞';
-        else if (this.finished) act = '冲线';
-        else if (resetActive) act = '复位';
-        else if (this.attackT > 0) act = this.attackDir > 0 ? '向左捣乱' : '向右捣乱';
-        else if (this.flyHeight > 0) act = '飞天悬空';
-        else if (this.nitroTime > 0 && this.smallBoost > 0) act = '连喷';
-        else if (this.nitroTime > 0) act = '大喷';
-        else if (this.smallBoost > 0.75) act = '连喷';
-        else if (this.smallBoost > 0 || this.padTime > 0 || this.startBoost > 0) act = '小喷';
-        else if (this.drifting) act = '拐弯歪身子';
-        else if (Math.abs(this.steer) > 0.15) act = '拐弯歪身子';
-        else if (this.throttle < 0 && this.s > 3) act = '急刹车';
-        else if (rawUp && sp < 4) act = '起步抖动';
-        else if (sp < 0.5) act = '趴着不动';
-        else act = '趴着不动';
+        if (this.impact > 3 || this.spin > 0) act = '失控';
+        else if (this.finished) act = '庆祝';
+        else if (resetActive) act = '复活';
+        else if (this.attackT > 0) act = this.attackDir > 0 ? '左攻击' : '右攻击';
+        else if (this.flyHeight > 0) act = '滞空';
+        else if (this.nitroTime > 0 && this.smallBoost > 0) act = '中加速';
+        else if (this.nitroTime > 0) act = '大加速';
+        else if (this.smallBoost > 0.75) act = '中加速';
+        else if (this.smallBoost > 0 || this.padTime > 0 || this.startBoost > 0) act = '小加速';
+        else if (this.drifting) act = this.driftDir > 0 ? '左拐' : '右拐';
+        else if (Math.abs(this.steer) > 0.15) act = this.steer > 0 ? '左拐' : '右拐';
+        else if (this.throttle < 0 && this.s > 3) act = '急停';
+        else if (sp < 1) act = '待机';
+        else act = '行走';
       }
       u.wacky.设置动作(act);
 

@@ -213,17 +213,18 @@ export class RemoteCar {
       u.root.rotation.z = damp(u.root.rotation.z, lean, 10, dt);
     } else {
       u.root.rotation.set(0, 0, 0);
-      let act = '趴着不动';
-      if (opts.isCountdown) act = '起步抖动';
-      else if (this.trainAirT > 0 || this.spin > 0) act = '撞车震飞';
-      else if (this.finished) act = '冲线';
-      else if (this.resetT > 0) act = '复位';
-      else if (this.attackT > 0) act = this.attackDir > 0 ? '向左捣乱' : '向右捣乱';
-      else if (this.flyHeight > 0) act = '飞天悬空';
-      else if (this.nitroTime > 0 && this.smallBoost > 0) act = '连喷';
-      else if (this.nitroTime > 0) act = '大喷';
-      else if (this.smallBoost > 0) act = '小喷';
-      else if (this.drifting || Math.abs(this.steer) > 0.15) act = '拐弯歪身子';
+      let act = sp < 1 ? '待机' : '行走';
+      if (opts.isCountdown) act = '行走';
+      else if (this.trainAirT > 0 || this.spin > 0) act = '失控';
+      else if (this.finished) act = '庆祝';
+      else if (this.resetT > 0) act = '复活';
+      else if (this.attackT > 0) act = this.attackDir > 0 ? '左攻击' : '右攻击';
+      else if (this.flyHeight > 0) act = '滞空';
+      else if (this.nitroTime > 0 && this.smallBoost > 0) act = '中加速';
+      else if (this.nitroTime > 0) act = '大加速';
+      else if (this.smallBoost > 0) act = '小加速';
+      else if (this.drifting) act = this.driftDir > 0 ? '左拐' : '右拐';
+      else if (Math.abs(this.steer) > 0.15) act = this.steer > 0 ? '左拐' : '右拐';
       u.wacky.设置动作(act);
 
       const safeDt = Math.max(0.001, dt);

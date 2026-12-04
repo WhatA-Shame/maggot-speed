@@ -9,6 +9,7 @@ import {
   所有预设道具,
   所有预设赛道,
   所有标准动作,
+  预设模型目录,
   动作类型,
   参数定义,
 } from '../core/baseEntities.ts';
@@ -48,7 +49,7 @@ export default function EditorStudio({ on去跑道 }: { on去跑道?: () => void
   const [当前道具, 设置当前道具] = useState<基类道具 | null>(null);
   const [当前赛道, 设置当前赛道] = useState<基类赛道 | null>(null);
 
-  const [选中动作, 设置选中动作] = useState<动作类型>('趴着不动');
+  const [选中动作, 设置选中动作] = useState<动作类型>('待机');
   const [参数列表, 设置参数列表] = useState<参数定义[]>([]);
   const [参数值, 设置参数值] = useState<Record<string, any>>({});
   const [骨架模式, 设置骨架模式] = useState<boolean>(false);
@@ -86,6 +87,21 @@ export default function EditorStudio({ on去跑道 }: { on去跑道?: () => void
     [模型工厂表]
   );
   const 涂鸦序号 = 模型工厂表.length - 1;
+
+  // 模型选择表按分组切段：角色 / 野怪 / npc / 建筑 / 蓝小兵 / 红小兵
+  const 模型分组表 = useMemo(() => {
+    const 组序: string[] = ['角色', '野怪', 'npc', '建筑', '蓝小兵', '红小兵'];
+    const 表 = new Map<string, number[]>();
+    预设模型目录.forEach((项, idx) => {
+      const 组 = String(项.分组);
+      if (!表.has(组)) 表.set(组, []);
+      表.get(组)!.push(idx);
+    });
+    return 组序.filter((g) => 表.has(g)).map((组) => ({ 组, 序号: 表.get(组)! }));
+  }, []);
+
+  // 全工程一套动作词，涂鸦角色和原版角色共用同一份动作表
+  const 动作列表 = 所有标准动作;
 
   // 初始化实体与场景
   useEffect(() => {
@@ -613,23 +629,49 @@ export default function EditorStudio({ on去跑道 }: { on去跑道?: () => void
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             {分类 === '模型' &&
-              模型名表.map((实例, idx) => {
-                return (
-                  <button
-                    key={实例.id}
-                    onClick={() => 设置实体序号(idx)}
-                    className={`py-2 px-2.5 text-xs font-semibold rounded text-left transition-all border ${
-                      实体序号 === idx
-                        ? 'bg-amber-500 text-zinc-950 border-amber-400 font-bold'
-                        : idx === 涂鸦序号
-                          ? 'bg-violet-900/50 text-violet-200 border-violet-700 hover:bg-violet-800/60'
-                          : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:bg-zinc-800'
-                    }`}
-                  >
-                    {实例.名称}
-                  </button>
-                );
-              })}
+              模型分组表.map(({ 组, 序号 }) => (
+                <React.Fragment key={组}>
+                  <div className="col-span-2 mt-1 flex items-center gap-2 first:mt-0">
+                    <span className="text-[10px] font-bold text-zinc-500 tracking-widest">{组}</span>
+                    <span className="text-[10px] text-zinc-700">{序号.length}</span>
+                    <span className="h-px flex-1 bg-zinc-800" />
+                  </div>
+                  {序号.map((idx) => {
+                    const 实例 = 模型名表[idx];
+                    return (
+                      <button
+                        key={实例.id}
+                        onClick={() => 设置实体序号(idx)}
+                        className={`py-2 px-2.5 text-xs font-semibold rounded text-left transition-all border ${
+                          实体序号 === idx
+                            ? 'bg-amber-500 text-zinc-950 border-amber-400 font-bold'
+                            : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:bg-zinc-800'
+                        }`}
+                      >
+                        {实例.名称}
+                      </button>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
+            {分类 === '模型' && (
+              <React.Fragment>
+                <div className="col-span-2 mt-1 flex items-center gap-2">
+                  <span className="text-[10px] font-bold text-violet-400 tracking-widest">涂鸦</span>
+                  <span className="h-px flex-1 bg-violet-900/60" />
+                </div>
+                <button
+                  onClick={() => 设置实体序号(涂鸦序号)}
+                  className={`col-span-2 py-2 px-2.5 text-xs font-semibold rounded text-left transition-all border ${
+                    实体序号 === 涂鸦序号
+                      ? 'bg-violet-600 text-white border-violet-400 font-bold'
+                      : 'bg-violet-900/40 text-violet-200 border-violet-800 hover:bg-violet-800/60'
+                  }`}
+                >
+                  {模型名表[涂鸦序号]?.名称 || '我的涂鸦'}
+                </button>
+              </React.Fragment>
+            )}
             {分类 === '道具' &&
               所有预设道具.map((工厂, idx) => {
                 const 实例 = 工厂();
@@ -667,14 +709,14 @@ export default function EditorStudio({ on去跑道 }: { on去跑道?: () => void
           </div>
         </div>
 
-        {/* 模型专用：十四项动作即时触发 */}
+        {/* 模型专用：动作即时触发 */}
         {分类 === '模型' && (
           <div className="flex flex-col gap-1.5">
             <div className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
               测试动作
             </div>
             <div className="grid grid-cols-2 gap-1">
-              {所有标准动作.map((动作) => (
+              {动作列表.map((动作) => (
                 <button
                   key={动作}
                   onClick={() => 设置选中动作(动作)}

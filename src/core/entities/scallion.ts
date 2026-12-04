@@ -1,0 +1,1040 @@
+import * as THREE from 'three';
+import {
+  参数定义,
+  受力补偿环境,
+  基类模型,
+  粗糙着色,
+  光滑着色,
+  金属着色,
+  _临时向量,
+  _临时向量2,
+  _临时逆四元数,
+  _临时模型四元数,
+  获取局部地面高度,
+  角色惯性器,
+  计算倒地曲线,
+} from '../entityShared.ts';
+
+let 缓存大葱纹理: THREE.CanvasTexture | null = null;
+function 获取大葱纹理(): THREE.CanvasTexture {
+  if (缓存大葱纹理) return 缓存大葱纹理;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  // y=0 对应模型前端(+Z 葱白根头)，y=512 对应后端(-Z 葱绿叶鞘)
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#e6e0c2');
+  grad.addColorStop(0.08, '#fcfdf4');
+  grad.addColorStop(0.36, '#f4f9e2');
+  grad.addColorStop(0.58, '#c7e99f');
+  grad.addColorStop(0.78, '#58bd4e');
+  grad.addColorStop(1.0, '#2f9638');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // 纵向鲜脆植物维管束纤维线
+  for (let x = 0; x < 512; x += 6) {
+    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(20,90,30,0.08)';
+    ctx.fillRect(x, 0, 2, 512);
+  }
+  // 葱白转葱青处斜交包覆的薄皮叶鞘边缘纹
+  ctx.strokeStyle = 'rgba(255,255,240,0.45)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i++) {
+    const y0 = 230 + i * 52;
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    ctx.bezierCurveTo(170, y0 - 24, 340, y0 + 24, 512, y0);
+    ctx.stroke();
+  }
+  // 葱头前端自然带一点土星点子与水珠反光
+  ctx.fillStyle = 'rgba(115, 86, 48, 0.32)';
+  for (let i = 0; i < 45; i++) {
+    ctx.beginPath();
+    ctx.arc(Math.random() * 512, Math.random() * 44, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  for (let i = 0; i < 24; i++) {
+    ctx.beginPath();
+    ctx.arc(Math.random() * 512, 120 + Math.random() * 360, 2 + Math.random() * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  缓存大葱纹理 = new THREE.CanvasTexture(canvas);
+  缓存大葱纹理.wrapS = THREE.RepeatWrapping;
+  缓存大葱纹理.colorSpace = THREE.SRGBColorSpace;
+  return 缓存大葱纹理;
+}
+
+let 缓存葱叶纹理: THREE.CanvasTexture | null = null;
+function 获取葱叶纹理(): THREE.CanvasTexture {
+  if (缓存葱叶纹理) return 缓存葱叶纹理;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  // 底端 y=256 (uv.y=0) 严格衔接大葱顶部 #2f9638，向上渐变成浓翠鲜嫩葱绿
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#4bc24e');
+  grad.addColorStop(0.45, '#24832d');
+  grad.addColorStop(1, '#2f9638');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 8) {
+    ctx.fillStyle = x % 16 === 0 ? 'rgba(180,255,160,0.14)' : 'rgba(10,45,15,0.14)';
+    ctx.fillRect(x, 0, 2.5, 256);
+  }
+  缓存葱叶纹理 = new THREE.CanvasTexture(canvas);
+  缓存葱叶纹理.colorSpace = THREE.SRGBColorSpace;
+  return 缓存葱叶纹理;
+}
+
+let 缓存砂纸纹理: THREE.CanvasTexture | null = null;
+function 获取砂纸纹理(): THREE.CanvasTexture {
+  if (缓存砂纸纹理) return 缓存砂纸纹理;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#1e2024';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1800; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? '#35383f' : '#101114';
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+  // 砂纸上的粉笔手绘粗箭头
+  ctx.strokeStyle = '#ffd54f';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(128, 210);
+  ctx.lineTo(128, 46);
+  ctx.moveTo(86, 92);
+  ctx.lineTo(128, 46);
+  ctx.lineTo(170, 92);
+  ctx.stroke();
+  缓存砂纸纹理 = new THREE.CanvasTexture(canvas);
+  缓存砂纸纹理.colorSpace = THREE.SRGBColorSpace;
+  return 缓存砂纸纹理;
+}
+
+let 缓存菜牌纹理: THREE.CanvasTexture | null = null;
+function 获取菜牌纹理(): THREE.CanvasTexture {
+  if (缓存菜牌纹理) return 缓存菜牌纹理;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffe135';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#d32f2f';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 240, 112);
+  ctx.fillStyle = '#c62828';
+  ctx.font = 'bold 54px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('鲜葱特价', 128, 66);
+  缓存菜牌纹理 = new THREE.CanvasTexture(canvas);
+  缓存菜牌纹理.colorSpace = THREE.SRGBColorSpace;
+  return 缓存菜牌纹理;
+}
+
+export class 葱仔仔模型 extends 基类模型 {
+  private 滑板组: THREE.Group = new THREE.Group();
+  private 前桥枢: THREE.Group = new THREE.Group();
+  private 后桥枢: THREE.Group = new THREE.Group();
+  private 滚轮列表: THREE.Mesh[] = [];
+  private 滚轮角 = 0;
+
+  private 葱身: THREE.Group = new THREE.Group();
+  private 左腿枢: THREE.Group = new THREE.Group();
+  private 右腿枢: THREE.Group = new THREE.Group();
+  private 左臂枢: THREE.Group = new THREE.Group();
+  private 右臂枢: THREE.Group = new THREE.Group();
+
+  private 眉左: THREE.Mesh | null = null;
+  private 眉右: THREE.Mesh | null = null;
+  private 左眼组: THREE.Group = new THREE.Group();
+  private 右眼组: THREE.Group = new THREE.Group();
+  private 菜牌: THREE.Group | null = null;
+  private 叶发根: THREE.Group = new THREE.Group();
+  private 尾叶群: {
+    基组: THREE.Group;
+    中节: THREE.Group;
+    梢节: THREE.Group;
+    基准XRot: number;
+    基准ZRot: number;
+    偏Y: number;
+    相位: number;
+  }[] = [];
+
+  private 残影队列: {
+    mesh: THREE.Group;
+    材质: THREE.MeshBasicMaterial;
+    世界坐标: THREE.Vector3;
+    世界四元数: THREE.Quaternion;
+    后移方向: THREE.Vector3;
+    生成缩放: THREE.Vector3;
+    初始透明度: number;
+    存活时间: number;
+    寿命: number;
+  }[] = [];
+  private 残影采样计时 = 0;
+  private 惯性 = new 角色惯性器();
+
+  constructor() {
+    super('scallion', '葱仔仔', '');
+    this.参数 = { 葱粗细: 0.42, 葱叶高度: 1.85 };
+    this.构建();
+  }
+
+  获取参数定义(): 参数定义[] {
+    return [
+      { 键: '葱粗细', 名称: '大葱粗度', 类型: '数字', 最小值: 0.30, 最大值: 0.60, 步长: 0.04, 默认值: 0.42 },
+      { 键: '葱叶高度', 名称: '葱绿高度', 类型: '数字', 最小值: 1.2, 最大值: 2.8, 步长: 0.1, 默认值: 1.85 },
+    ];
+  }
+
+  构建() {
+    this.滑板组 = new THREE.Group();
+    this.模型组.add(this.滑板组);
+    this.葱身 = new THREE.Group();
+    this.葱身.position.set(0, 0.285, 0.02);
+    this.滑板组.add(this.葱身);
+
+    const 粗 = Number(this.参数.葱粗细) || 0.42;
+
+    const 大葱材质 = new THREE.MeshStandardMaterial({
+      map: 获取大葱纹理(),
+      roughness: 0.38,
+      metalness: 0.02,
+    });
+    const 葱叶材质 = new THREE.MeshStandardMaterial({
+      map: 获取葱叶纹理(),
+      roughness: 0.42,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    });
+    const 葱心深绿 = 粗糙着色(0x0f3b14);
+    const 短肢白 = 粗糙着色(0xf2f6e6);
+    const 根须褐 = 粗糙着色(0x8c7048);
+    const 红胶带材 = 光滑着色(0xe53935);
+    const 黑砂纸材 = new THREE.MeshStandardMaterial({
+      map: 获取砂纸纹理(),
+      roughness: 0.94,
+      metalness: 0.04,
+    });
+    const 枫木板材 = new THREE.MeshStandardMaterial({
+      color: 0xc27d42,
+      roughness: 0.56,
+      metalness: 0.04,
+    });
+    const 板底彩条 = 光滑着色(0x16a34a);
+    const 铝桥材 = 金属着色(0xcbd5e1);
+    const 滑板轮绿 = 光滑着色(0x84cc16);
+    const 轮毂银 = 金属着色(0xe2e8f0);
+    const 鞋红材 = 粗糙着色(0xdc2626);
+    const 鞋底白 = 粗糙着色(0xf8fafc);
+
+    // -----------------------------------------
+    // 1. 真正立体的翘头漂移滑板（弯翘枫木板面 + 黑砂纸防滑垫 + 双金属转向桥 + 四颗滚轮）
+    // -----------------------------------------
+    const 轮半 = 0.135;
+    const 桥中心Y = 轮半;
+    const 板底Y = 0.245;
+
+    // 弯翘一体板面几何（中段平踏板 + 前后翘头翘尾）
+    const 板几何 = new THREE.BoxGeometry(0.76, 0.044, 2.08, 4, 1, 24);
+    const 板pos = 板几何.attributes.position;
+    for (let i = 0; i < 板pos.count; i++) {
+      const x = 板pos.getX(i);
+      const y = 板pos.getY(i);
+      const z = 板pos.getZ(i);
+      const az = Math.abs(z);
+      // 滑板两端缩圆翘起
+      const 宽缩 = az > 0.68 ? Math.sqrt(Math.max(0.06, 1.0 - Math.pow((az - 0.68) / 0.37, 2))) : 1.0;
+      const 翘起Y = az > 0.54 ? Math.pow((az - 0.54) / 0.50, 1.45) * 0.185 : 0;
+      const 脚窝弧 = Math.pow(Math.abs(x) / 0.38, 2) * 0.014;
+      板pos.setXYZ(i, x * 宽缩, y + 翘起Y + 脚窝弧, z);
+    }
+    板几何.computeVertexNormals();
+    const 木板底 = new THREE.Mesh(板几何, 枫木板材);
+    木板底.position.y = 板底Y;
+    木板底.castShadow = true;
+    木板底.receiveShadow = true;
+    this.滑板组.add(木板底);
+
+    // 贴合在木板顶面的防滑黑砂纸（带手绘黄色前进箭头）
+    const 砂纸几 = new THREE.BoxGeometry(0.71, 0.012, 1.98, 4, 1, 24);
+    const 砂pos = 砂纸几.attributes.position;
+    for (let i = 0; i < 砂pos.count; i++) {
+      const x = 砂pos.getX(i);
+      const y = 砂pos.getY(i);
+      const z = 砂pos.getZ(i);
+      const az = Math.abs(z);
+      const 宽缩 = az > 0.66 ? Math.sqrt(Math.max(0.06, 1.0 - Math.pow((az - 0.66) / 0.34, 2))) : 1.0;
+      const 翘起Y = az > 0.54 ? Math.pow((az - 0.54) / 0.50, 1.45) * 0.185 : 0;
+      const 脚窝弧 = Math.pow(Math.abs(x) / 0.355, 2) * 0.014;
+      砂pos.setXYZ(i, x * 宽缩, y + 翘起Y + 脚窝弧, z);
+    }
+    砂纸几.computeVertexNormals();
+    const 砂纸盖 = new THREE.Mesh(砂纸几, 黑砂纸材);
+    砂纸盖.position.y = 板底Y + 0.024;
+    砂纸盖.receiveShadow = true;
+    this.滑板组.add(砂纸盖);
+
+    // 板底绿色荧光条纹与底面特价菜标
+    const 底彩纹 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.012, 1.12), 板底彩条);
+    底彩纹.position.set(0, 板底Y - 0.022, 0);
+    this.滑板组.add(底彩纹);
+
+    // 前后转向金属桥与 4 颗实心滑板轮
+    this.滚轮列表 = [];
+    this.漂移触点组 = [];
+    const 建滑板桥与轮 = (z轴: number, 是前桥: boolean) => {
+      const 桥枢 = new THREE.Group();
+      桥枢.position.set(0, 桥中心Y, z轴);
+      this.滑板组.add(桥枢);
+
+      const 底座 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.032, 0.24), 铝桥材);
+      底座.position.y = 0.095;
+      const 减震柱 = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.056, 0.095, 8), 红胶带材);
+      减震柱.position.y = 0.045;
+      const 轮轴杆 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.80, 8), 铝桥材);
+      轮轴杆.rotation.z = Math.PI / 2;
+      桥枢.add(底座, 减震柱, 轮轴杆);
+
+      for (const sx of [-1, 1]) {
+        const 轮 = new THREE.Mesh(new THREE.CylinderGeometry(轮半, 轮半, 0.115, 16), 滑板轮绿);
+        轮.rotation.z = Math.PI / 2;
+        轮.position.set(sx * 0.39, 0, 0);
+        轮.castShadow = true;
+
+        const 轴承盖 = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.122, 10), 轮毂银);
+        轮.add(轴承盖);
+        桥枢.add(轮);
+        this.滚轮列表.push(轮);
+
+        const 触点 = new THREE.Object3D();
+        触点.position.set(sx * 0.39, -轮半, 0);
+        桥枢.add(触点);
+        this.漂移触点组.push({
+          键后缀: 'scallion-w-' + (是前桥 ? 'f' : 'r') + (sx > 0 ? 'l' : 'r'),
+          挂点: 触点,
+          贴地: true,
+          宽: 0.14,
+          轨色: [0.22, 0.56, 0.18],
+          烟色: [0.78, 0.96, 0.62],
+          烟起大: 0.95,
+          烟终大: 2.8,
+          烟频: 30,
+          烟浓: 0.38,
+          有火花: false,
+          世界坐标: new THREE.Vector3(),
+        });
+      }
+      return 桥枢;
+    };
+    this.前桥枢 = 建滑板桥与轮(0.52, true);
+    this.后桥枢 = 建滑板桥与轮(-0.52, false);
+
+    // -----------------------------------------
+    // 2. 站立滑板短腿 + 竖直“葱白既是脑袋也是身体”主体 + 红胶带菜牌
+    // -----------------------------------------
+    const 建滑板短腿 = (脚X: number, 脚Z: number, 站位角: number) => {
+      const 枢 = new THREE.Group();
+      枢.position.set(脚X, 0.25, 脚Z);
+      枢.rotation.y = 站位角;
+
+      const 腿柱 = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.13, 6, 8), 短肢白);
+      腿柱.position.y = -0.10;
+      腿柱.castShadow = true;
+      枢.add(腿柱);
+
+      const 小滑板鞋 = new THREE.Group();
+      小滑板鞋.position.set(0, -0.22, 0.03);
+      const 鞋底 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.27), 鞋底白);
+      鞋底.position.y = 0.022;
+      const 鞋面 = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.075, 0.23), 鞋红材);
+      鞋面.position.set(0, 0.068, -0.01);
+      小滑板鞋.add(鞋底, 鞋面);
+      枢.add(小滑板鞋);
+
+      this.葱身.add(枢);
+      return 枢;
+    };
+    this.左腿枢 = 建滑板短腿(0.12, 0.24, -0.28);
+    this.右腿枢 = 建滑板短腿(-0.12, -0.24, 0.22);
+
+    // 竖直饱满大葱身躯与脑袋一体（底端为白胖葱头，顶部自然收束到 0.90*粗 无缝接出大根葱绿主茎）
+    const 葱身底Y = 0.20;
+    const 葱身高 = 1.18;
+    const 轮廓点: THREE.Vector2[] = [];
+    const 采样数 = 26;
+    for (let i = 0; i <= 采样数; i++) {
+      const s = i / 采样数; // 0 = 底部白葱头, 1 = 顶部葱绿主茎接缝(y=1.38, r=0.90*粗)
+      const y = 葱身底Y + s * 葱身高;
+      let r = 粗;
+      if (s < 0.10) {
+        const u = 1.0 - s / 0.10;
+        r = 粗 * 1.16 * Math.sqrt(Math.max(0.02, 1.0 - u * u * 0.90));
+      } else if (s < 0.42) {
+        r = 粗 * (1.16 - Math.sin(((s - 0.10) / 0.32) * (Math.PI * 0.5)) * 0.18);
+      } else if (s < 0.80) {
+        r = 粗 * (0.98 - ((s - 0.42) / 0.38) * 0.08);
+      } else {
+        r = 粗 * 0.90;
+      }
+      轮廓点.push(new THREE.Vector2(r, y));
+    }
+    const 葱体几何 = new THREE.LatheGeometry(轮廓点, 24);
+    // 翻转 UV.v 使 CanvasTexture 的 y=0(葱白)贴到底部葱头、y=512(葱绿 #2f9638)严丝合缝贴到顶部(y=1.38)
+    const 葱uv = 葱体几何.attributes.uv;
+    for (let i = 0; i < 葱uv.count; i++) {
+      葱uv.setY(i, 1.0 - 葱uv.getY(i));
+    }
+    葱uv.needsUpdate = true;
+    葱体几何.computeVertexNormals();
+    const 葱体网格 = new THREE.Mesh(葱体几何, 大葱材质);
+    葱体网格.castShadow = true;
+    this.葱身.add(葱体网格);
+
+    // 绑在葱白肚子上的红胶带与侧面飘飞“鲜葱特价”小菜牌
+    const 红腰带 = new THREE.Mesh(new THREE.CylinderGeometry(粗 * 1.12, 粗 * 1.15, 0.095, 22, 1, true), 红胶带材);
+    红腰带.position.set(0, 0.46, 0);
+    this.葱身.add(红腰带);
+
+    this.菜牌 = new THREE.Group();
+    this.菜牌.position.set(粗 * 1.16, 0.48, -0.04);
+    const 挂绳 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 6), 根须褐);
+    挂绳.position.set(0.06, -0.04, 0);
+    挂绳.rotation.z = 0.72;
+    const 牌面 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.22, 0.022),
+      new THREE.MeshStandardMaterial({ map: 获取菜牌纹理(), roughness: 0.48 })
+    );
+    牌面.position.set(0.24, -0.10, -0.02);
+    牌面.rotation.y = Math.PI * 0.28;
+    this.菜牌.add(挂绳, 牌面);
+    this.葱身.add(this.菜牌);
+
+    // -----------------------------------------
+    // 3. 葱白上位萌系豆豆眼 + 粗绿眉 + 粉腮（无嘴无下须）
+    // -----------------------------------------
+    const 黑豆眼材 = new THREE.MeshPhysicalMaterial({
+      color: 0x0b0c10,
+      roughness: 0.08,
+      metalness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+    });
+    const 高光白材 = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const 眉材 = 粗糙着色(0x15803d);
+    const 腮红材 = 光滑着色(0xff8fa3);
+
+    this.左眼组 = new THREE.Group();
+    this.右眼组 = new THREE.Group();
+    for (const sx of [-1, 1]) {
+      const 眼组 = sx > 0 ? this.左眼组 : this.右眼组;
+      眼组.position.set(sx * (粗 * 0.44), 0.96, 粗 * 0.88);
+      const 豆眼 = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), 黑豆眼材);
+      豆眼.scale.set(0.88, 1.32, 0.62);
+      const 亮斑 = new THREE.Mesh(new THREE.SphereGeometry(0.021, 6, 6), 高光白材);
+      亮斑.position.set(0.019, 0.036, 0.032);
+      眼组.add(豆眼, 亮斑);
+      this.葱身.add(眼组);
+
+      const 眉 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.04), 眉材);
+      眉.position.set(sx * (粗 * 0.46), 1.09, 粗 * 0.90);
+      眉.rotation.z = -sx * 0.20;
+      this.葱身.add(眉);
+      if (sx > 0) this.眉左 = 眉;
+      else this.眉右 = 眉;
+
+      const 腮红 = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 6), 腮红材);
+      腮红.scale.set(1.28, 0.70, 0.35);
+      腮红.position.set(sx * (粗 * 0.66), 0.82, 粗 * 0.82);
+      this.葱身.add(腮红);
+    }
+
+    // -----------------------------------------
+    // 5. 短小滑板平衡手（四肢短小）
+    // -----------------------------------------
+    const 建短臂 = (符号: number) => {
+      const 臂枢 = new THREE.Group();
+      臂枢.position.set(符号 * (粗 * 0.92), 0.80, 0.02);
+      const 臂 = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.18, 6, 8), 短肢白);
+      臂.rotation.z = -符号 * (Math.PI / 2 - 0.18);
+      臂.position.set(符号 * 0.12, -0.02, 0);
+      臂.castShadow = true;
+      const 小爪球 = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), 短肢白);
+      小爪球.position.set(符号 * 0.25, -0.04, 0.02);
+      臂枢.add(臂, 小爪球);
+      this.葱身.add(臂枢);
+      return 臂枢;
+    };
+    this.左臂枢 = 建短臂(1);
+    this.右臂枢 = 建短臂(-1);
+
+    // -----------------------------------------
+    // 5. 原版大根无缝衔接葱绿主茎 + 超高粗壮绿葱叶束（从 0.90*粗 葱白顶无台阶平滑长出！）
+    // -----------------------------------------
+    this.叶发根 = new THREE.Group();
+    this.叶发根.position.set(0, 1.38, 0);
+    this.葱身.add(this.叶发根);
+
+    const 叶高倍率 = Number(this.参数.葱叶高度) || 1.85;
+    const 茎干高 = 0.62 * 叶高倍率;
+    const 茎轮廓: THREE.Vector2[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const s = i / 14;
+      const y = -0.04 + s * (茎干高 + 0.04);
+      // 底部严格对准 0.90*粗，微收束后厚实撑开分叉出大葱叶束
+      const r = 粗 * (0.90 - Math.sin(s * Math.PI * 0.5) * 0.16);
+      茎轮廓.push(new THREE.Vector2(r, y));
+    }
+    const 葱茎几何 = new THREE.LatheGeometry(茎轮廓, 24);
+    葱茎几何.computeVertexNormals();
+    const 葱茎主干 = new THREE.Mesh(葱茎几何, 葱叶材质);
+    葱茎主干.castShadow = true;
+    this.叶发根.add(葱茎主干);
+
+    // 关节球窝封住弯曲时的接缝：无论喷气后仰还是攻击甩鞭，根部永远严丝合缝！
+    const 关节球 = new THREE.Mesh(new THREE.SphereGeometry(粗 * 0.895, 20, 14), 粗糙着色(0x2f9638));
+    关节球.scale.set(1.0, 0.55, 1.0);
+    关节球.position.y = -0.01;
+    this.叶发根.add(关节球);
+
+    this.尾叶群 = [];
+    const 建头顶葱叶 = (
+      偏X: number,
+      偏Z: number,
+      起始半径: number,
+      基Z倾: number,
+      基X倾: number,
+      偏Y: number,
+      总长倍: number,
+      有折尖: boolean,
+      相位: number
+    ) => {
+      const 基组 = new THREE.Group();
+      基组.position.set(偏X, 茎干高 * 0.62, 偏Z);
+      基组.rotation.set(基X倾, 偏Y, 基Z倾);
+      this.叶发根.add(基组);
+
+      const 叶长基 = 总长倍 * 叶高倍率;
+      const h1 = 0.50 * 叶长基;
+      const 段1 = new THREE.Mesh(new THREE.CylinderGeometry(起始半径 * 0.84, 起始半径, h1, 12), 葱叶材质);
+      段1.position.y = h1 * 0.5;
+      段1.castShadow = true;
+      基组.add(段1);
+
+      const 中节 = new THREE.Group();
+      中节.position.y = h1;
+      中节.rotation.set(基X倾 * 0.32, 0, 基Z倾 * 0.32);
+      基组.add(中节);
+
+      const h2 = 0.46 * 叶长基;
+      const 段2 = new THREE.Mesh(new THREE.CylinderGeometry(起始半径 * 0.60, 起始半径 * 0.84, h2, 12), 葱叶材质);
+      段2.position.y = h2 * 0.5;
+      段2.castShadow = true;
+      中节.add(段2);
+
+      const 梢节 = new THREE.Group();
+      梢节.position.y = h2;
+      梢节.rotation.set(有折尖 ? -0.64 : 基X倾 * 0.25, 0, 有折尖 ? 0.26 : 基Z倾 * 0.22);
+      中节.add(梢节);
+
+      if (有折尖) {
+        const 折痕环 = new THREE.Mesh(new THREE.TorusGeometry(起始半径 * 0.58, 0.022, 6, 12), 粗糙着色(0x84cc16));
+        折痕环.rotation.x = Math.PI / 2;
+        梢节.add(折痕环);
+      }
+
+      const h3 = 0.40 * 叶长基;
+      const 段3 = new THREE.Mesh(new THREE.ConeGeometry(起始半径 * 0.60, h3, 12), 葱叶材质);
+      段3.position.y = h3 * 0.5;
+      段3.castShadow = true;
+      const 葱心帽 = new THREE.Mesh(new THREE.SphereGeometry(起始半径 * 0.16, 6, 6), 葱心深绿);
+      葱心帽.position.y = h3;
+      梢节.add(段3, 葱心帽);
+
+      this.尾叶群.push({ 基组, 中节, 梢节, 基准XRot: 基X倾, 基准ZRot: 基Z倾, 偏Y, 相位 });
+    };
+
+    建头顶葱叶(0, 0, 粗 * 0.54, 0.0, -0.02, 0, 1.12, false, 0.0);
+    建头顶葱叶(0.08, 0.02, 粗 * 0.44, -0.10, -0.03, 0.15, 1.00, false, 1.1);
+    建头顶葱叶(-0.08, 0.02, 粗 * 0.44, 0.10, -0.03, -0.15, 0.98, false, 2.2);
+    建头顶葱叶(0.05, -0.06, 粗 * 0.40, -0.08, -0.07, -0.25, 0.92, false, 3.3);
+    建头顶葱叶(-0.06, -0.05, 粗 * 0.40, 0.08, -0.06, 0.25, 0.95, true, 4.4);
+    建头顶葱叶(0.0, 0.07, 粗 * 0.38, 0.01, 0.05, 0, 0.88, false, 5.5);
+
+    // -----------------------------------------
+    // 6. 站在滑板上的超高亮绿葱仔仔残影队列
+    // -----------------------------------------
+    const 影板几 = new THREE.BoxGeometry(0.76, 0.05, 2.02);
+    const 影身几 = new THREE.CylinderGeometry(粗 * 0.88, 粗 * 1.15, 1.25, 10);
+    const 影叶高 = 1.55 * 叶高倍率;
+    const 影叶几 = new THREE.ConeGeometry(粗 * 0.65, 影叶高, 8);
+    this.残影队列 = [];
+    for (let i = 0; i < 8; i++) {
+      const 残影组 = new THREE.Group();
+      const 材 = new THREE.MeshBasicMaterial({
+        color: 0x4ade80,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const 影板 = new THREE.Mesh(影板几, 材);
+      影板.position.y = 0.25;
+      const 影身 = new THREE.Mesh(影身几, 材);
+      影身.position.set(0, 1.04, 0.02);
+      残影组.add(影板, 影身);
+      for (const [lx, rz] of [
+        [0, 0],
+        [-0.18, 0.14],
+        [0.18, -0.14],
+      ]) {
+        const 影叶 = new THREE.Mesh(影叶几, 材);
+        影叶.position.set(lx, 1.62 + 影叶高 * 0.46, 0);
+        影叶.rotation.z = rz;
+        残影组.add(影叶);
+      }
+      残影组.visible = false;
+      this.标记非导出特效(残影组);
+      this.模型组.add(残影组);
+      this.残影队列.push({
+        mesh: 残影组,
+        材质: 材,
+        世界坐标: new THREE.Vector3(),
+        世界四元数: new THREE.Quaternion(),
+        后移方向: new THREE.Vector3(0, 0, -1),
+        生成缩放: new THREE.Vector3(1, 1, 1),
+        初始透明度: 0.34,
+        存活时间: 999,
+        寿命: 0.24,
+      });
+    }
+
+    // -----------------------------------------
+    // 8. 滑板尾端翘起处双喷口挂点
+    // -----------------------------------------
+    this.尾气挂点组 = [];
+    for (const sx of [-0.20, 0.20]) {
+      const 喷口 = new THREE.Object3D();
+      喷口.position.set(sx, 0.38, -1.04);
+      this.滑板组.add(喷口);
+      this.尾气挂点组.push(喷口);
+    }
+  }
+
+  更新(时间: number, 增量: number, 速度 = 0, 转向角 = 0, 环境?: 受力补偿环境) {
+    const dt = Math.min(0.05, Math.max(0.001, 增量 || 0.016));
+    const 粗 = Number(this.参数.葱粗细) || 0.42;
+
+    this.滑板组.position.set(0, 0, 0);
+    this.滑板组.rotation.set(0, 0, 0);
+    this.滑板组.scale.set(1, 1, 1);
+    this.葱身.position.set(0, 0.285, 0.02);
+    this.葱身.rotation.set(0, 0, 0);
+    this.葱身.scale.set(1, 1, 1);
+    this.叶发根.rotation.set(0, 0, 0);
+    this.叶发根.scale.set(1, 1, 1);
+
+    const 惯性态 = this.惯性.更新(时间, dt, 速度, 转向角, this.当前动作, 环境);
+    const 侧偏 = 惯性态.有效侧偏;
+    const 离心 = 惯性态.离心甩;
+    const 震 = 惯性态.横震;
+
+    const 是大喷 = this.当前动作 === '大加速';
+    const 是双喷 = this.当前动作 === '中加速';
+    const 是小喷 = this.当前动作 === '小加速';
+    const 加速中 = 是大喷 || 是双喷 || 是小喷;
+    const 是打晕 = this.当前动作 === '眩晕';
+    const 是失控 = this.当前动作 === '失控';
+    const 是冲线 = this.当前动作 === '庆祝';
+    const 是飞天 = this.当前动作 === '滞空';
+    const 是左捣 = this.当前动作 === '左攻击';
+    const 是右捣 = this.当前动作 === '右攻击';
+    const 是普攻 = this.当前动作 === '普通攻击';
+    const 是攻击 = 是左捣 || 是右捣;
+    const 是复位 = this.当前动作 === '复活';
+    const 是死亡 = this.当前动作 === '死亡';
+    const 是吟唱 = this.当前动作 === '吟唱';
+    const 是左拐 = this.当前动作 === '左拐';
+    const 是右拐 = this.当前动作 === '右拐';
+    const 是转弯 = 是左拐 || 是右拐;
+    const 是嘲讽 = this.当前动作 === '嘲讽';
+    const 是笑话 = this.当前动作 === '笑话';
+    const 是跳舞 = this.当前动作 === '跳舞';
+    const 是等候 = 是嘲讽 || 是笑话 || 是跳舞;
+    const 攻向 = 是左捣 ? 1 : 是右捣 ? -1 : 0;
+    const 复相 = 是复位 ? (环境?.复位进度 !== undefined ? 环境.复位进度 : (this.动作计时 % 1.15) / 1.15) : 0;
+    const 是否腾空 = !!环境?.是否腾空 || 是飞天 || (是复位 && 复相 < 0.68);
+
+    this.动作计时 += dt;
+    const 捣相01 = 环境 ? Math.min(1, this.动作计时 / 0.5) : (this.动作计时 % 0.72) / 0.72;
+    let 攻蓄力 = 0;
+    let 攻出击 = 0;
+    if (是攻击 || 是普攻) {
+      if (捣相01 < 0.24) {
+        攻蓄力 = Math.sin((捣相01 / 0.24) * Math.PI);
+      } else if (捣相01 < 0.72) {
+        攻出击 = Math.sin(((捣相01 - 0.24) / 0.48) * Math.PI);
+      } else {
+        攻出击 = Math.max(0, 1 - (捣相01 - 0.72) / 0.28) * 0.15;
+      }
+    }
+    const 重创 = this.步进重创状态(dt);
+    this.更新攻击轨迹(是攻击, 攻向, 捣相01, 0x22c55e, 0xbef264, 2.35, 2.05, 0.04);
+
+    const 展示台跑 = !环境 && (加速中 || 是转弯 || 是冲线);
+    const 有效速 = 展示台跑 ? Math.max(24, 惯性态.有效速度) : 惯性态.有效速度;
+    const 喷吹度 = Math.min(1.25, (是大喷 ? 1.0 : 是双喷 ? 0.74 : 是小喷 ? 0.50 : 0) + Math.min(0.45, 有效速 / 58));
+
+    // 轮子滚动与前后桥转向压弯
+    if (this.当前动作 !== '急停' && !是打晕 && !是死亡 && !是吟唱) {
+      this.滚轮角 += dt * (Math.max(0, 有效速) / 0.135) * (加速中 ? 1.35 : 1.0);
+    }
+    for (const 轮 of this.滚轮列表) {
+      轮.rotation.x = this.滚轮角;
+    }
+    const 转向桥偏 = 侧偏 * 0.34;
+    this.前桥枢.rotation.y = 转向桥偏;
+    this.后桥枢.rotation.y = -转向桥偏 * 0.55;
+
+    const 亡态 = 是死亡 ? 计算倒地曲线(this.动作计时, 0.80) : null;
+    // 1. 活豆豆眼、眉毛与特价菜牌摆动（无嘴无下须）
+    if (this.眉左 && this.眉右) {
+      const 怒角 = 重创.激活 || 是打晕
+        ? -0.65
+        : 亡态
+          ? 0.20 - 0.85 * 亡态.终倒
+          : 加速中 || 是攻击 || 是普攻 || 是嘲讽
+            ? 0.48
+            : this.当前动作 === '急停'
+              ? -0.36
+              : 0.20;
+      this.眉左.rotation.z = -怒角;
+      this.眉右.rotation.z = 怒角;
+    }
+    const 瞄X = 侧偏 * 0.032 + 攻向 * (攻出击 * 0.05 - 攻蓄力 * 0.03);
+    const 颤Y = 加速中 ? Math.sin(时间 * 42) * 0.014 : 重创.激活 ? 重创.震波 * 0.04 : 0;
+    const 豆缩 = 亡态 ? 1.0 - 0.75 * 亡态.终倒 : 重创.激活 ? 1.38 : 加速中 ? 1.18 : 1.0;
+    this.左眼组.position.set(粗 * 0.44 + 瞄X, 0.96 + 颤Y, 粗 * 0.88);
+    this.右眼组.position.set(-粗 * 0.44 + 瞄X, 0.96 - 颤Y, 粗 * 0.88);
+    this.左眼组.scale.set(重创.激活 ? 1.25 : 1, 豆缩, 1);
+    this.右眼组.scale.set(重创.激活 ? 0.78 : 1, 豆缩 * (重创.激活 ? 1.18 : 1), 1);
+
+    if (this.菜牌) {
+      this.菜牌.rotation.z = 亡态
+        ? -0.4 * 亡态.终倒 + Math.sin(时间 * 8) * 0.16 * (1 - 亡态.倒)
+        : Math.sin(时间 * (8 + 有效速 * 0.5)) * 0.28 + 侧偏 * 0.32 - 离心 * 0.48 - 震 * 0.25 + (重创.激活 ? 重创.包络 * 2.4 : 0);
+      this.菜牌.rotation.x = -0.12 - Math.min(0.55, 有效速 * 0.012);
+    }
+
+    // 3. 滑板动作姿态 + 大葱立身雕刻压弯漂移动画
+    const 漂角 = 环境?.漂移侧滑角 || 0;
+    const 演示漂 = !环境 && 是转弯 ? 侧偏 * 0.45 : 0;
+    const 总漂 = Math.abs(漂角) > 0.06 ? 漂角 : 演示漂;
+    const 悬空高 = 是飞天 ? Math.max(0.75, 环境?.飞行高度 ?? 1.02) + Math.sin(时间 * 5.0) * 0.14 : 0;
+
+    if (是嘲讽) {
+      // 单脚狠踩翘板尾，歪头晃葱叶挑衅
+      this.滑板组.rotation.x = -0.22 + Math.sin(时间 * 6.4) * 0.05;
+      this.滑板组.position.y = 0.16;
+      this.葱身.rotation.y = Math.sin(时间 * 4.2) * 0.36;
+      this.葱身.rotation.z = Math.cos(时间 * 4.2) * 0.12;
+    } else if (是笑话) {
+      // 滑板左右碎步咔咔抖，葱白胖肚子一颤一颤乐不可支
+      const 抖 = Math.sin(时间 * 15);
+      this.滑板组.position.y = Math.abs(抖) * 0.08;
+      this.滑板组.rotation.z = 抖 * 0.14;
+      this.葱身.scale.set(1 + Math.abs(抖) * 0.08, 1 - Math.abs(抖) * 0.07, 1 + Math.abs(抖) * 0.08);
+      this.葱身.rotation.x = 抖 * 0.10;
+    } else if (是跳舞) {
+      // 踩着滑板原地左右甩尾扭胯跳蹦
+      const 拍 = Math.sin(时间 * 7.5);
+      this.滑板组.position.y = Math.abs(拍) * 0.14;
+      this.滑板组.rotation.y = 拍 * 0.42;
+      this.葱身.rotation.z = 拍 * 0.24;
+      this.葱身.rotation.y = -拍 * 0.20;
+    } else if (亡态) {
+      const 蓄 = 亡态.蓄;
+      const d = 亡态.终倒;
+      const 弹 = 亡态.弹;
+      // 滑板先剧烈晃摆，再侧翻拍地，葱身软倒在地面上方
+      this.滑板组.position.set(0, 0.06 * 蓄 + 0.42 * d + 0.06 * 弹, 0);
+      this.滑板组.rotation.set(0.14 * d, 0.25 * d, -0.18 * 蓄 + 1.42 * d);
+      this.葱身.rotation.z = 0.14 * 蓄 - 0.18 * d;
+      this.葱身.scale.set(1 + 0.06 * d, 1 - 0.10 * d, 1 + 0.06 * d);
+    } else if (是吟唱) {
+      // 滑板离地漂浮轻颤，大葱笔直悬停微仰召唤
+      this.滑板组.position.y = 0.26 + Math.sin(时间 * 3.0) * 0.08;
+      this.滑板组.rotation.z = Math.sin(时间 * 2.1) * 0.08;
+      this.葱身.rotation.x = -0.14 + Math.sin(时间 * 2.6) * 0.06;
+    } else if (是复位) {
+      // 滑板与大葱一起带着抛物线飞回跑道中间并翻板360度稳稳踩实落地
+      const 位 = 复相;
+      if (位 < 0.68) {
+        const p = 位 / 0.68;
+        const e = p * p * (3 - 2 * p);
+        if (!环境) {
+          this.滑板组.position.x = -1.75 * (1 - e);
+          this.滑板组.position.y = Math.sin(p * Math.PI) * 1.75 + 0.12;
+        }
+        this.滑板组.rotation.z = Math.PI * 2 * (1 - p);
+        this.滑板组.rotation.x = 0.30 * (1 - p);
+        this.滑板组.rotation.y = (1 - e) * 0.5;
+      } else if (位 < 0.86) {
+        const p = (位 - 0.68) / 0.18;
+        this.滑板组.position.y = Math.sin(p * Math.PI) * 0.26;
+        this.葱身.scale.set(1 + Math.sin(p * Math.PI) * 0.18, 1 - Math.sin(p * Math.PI) * 0.18, 1 + Math.sin(p * Math.PI) * 0.12);
+      } else {
+        const r = Math.sin(((位 - 0.86) / 0.14) * Math.PI);
+        this.葱身.scale.set(1 + r * 0.08, 1 - r * 0.08, 1 + r * 0.06);
+      }
+    } else if (是飞天) {
+      this.滑板组.position.y = 悬空高;
+      this.滑板组.rotation.x = -0.14 + Math.sin(时间 * 4.5) * 0.09;
+      this.滑板组.rotation.z = Math.sin(时间 * 3.8) * 0.16;
+      this.葱身.rotation.z = -Math.sin(时间 * 3.8) * 0.10;
+    } else if (是普攻) {
+      // 向正前方(+Z)蓄力后仰，猛地俯冲前滑用葱头和葱叶砸向正前方！
+      this.滑板组.position.z = -0.24 * 攻蓄力 + 0.58 * 攻出击;
+      this.滑板组.position.y = 攻出击 * 0.16;
+      this.滑板组.rotation.x = -0.22 * 攻蓄力 + 0.18 * 攻出击;
+      this.葱身.rotation.x = -0.32 * 攻蓄力 + 0.34 * 攻出击;
+    } else if (是攻击) {
+      // 捣乱：整板横滑重心下压，葱身猛扭并朝攻向甩头狂抽葱叶！
+      this.滑板组.position.x = -攻向 * 攻蓄力 * 0.24 + 攻向 * 攻出击 * 0.68;
+      this.滑板组.position.y = 攻出击 * 0.18;
+      this.滑板组.rotation.z = 攻向 * 攻蓄力 * 0.20 - 攻向 * 攻出击 * 0.24;
+      this.滑板组.rotation.y = -攻向 * 攻蓄力 * 0.22 + 攻向 * 攻出击 * 0.42;
+      this.葱身.rotation.z = 攻向 * 攻蓄力 * 0.28 - 攻向 * 攻出击 * 0.24;
+    } else if (是打晕 || 是失控) {
+      this.滑板组.rotation.z = Math.sin(时间 * 18) * 0.32;
+      this.滑板组.position.y = 0.08 + Math.abs(Math.sin(时间 * 18)) * 0.14;
+      this.葱身.rotation.z = Math.cos(时间 * 15) * 0.38;
+    } else if (this.当前动作 === '急停') {
+      // 狠压板尾刹停滑行！
+      this.滑板组.rotation.x = -0.22;
+      this.滑板组.rotation.y = 0.38 * (侧偏 >= 0 ? 1 : -1);
+      this.葱身.rotation.x = -0.18;
+      this.葱身.scale.set(1.10, 0.88, 1.08);
+    } else if (是冲线) {
+      // 豚跳高飞 + 板转庆祝！
+      const 跳 = Math.abs(Math.sin(时间 * 5.2));
+      this.滑板组.position.y = Math.pow(跳, 0.72) * 1.15;
+      this.滑板组.rotation.x = Math.sin(时间 * 5.2) * 0.28;
+      this.滑板组.rotation.y = Math.sin(时间 * 4.2) * 0.85;
+      this.葱身.rotation.y = Math.cos(时间 * 6.5) * 0.32;
+    } else if (this.当前动作 === '待机') {
+      // 原地待机：站在停稳的滑板上微微起伏并左右张望
+      this.葱身.rotation.y = Math.sin(时间 * 1.15) * 0.22;
+      this.葱身.rotation.z = Math.sin(时间 * 1.6) * 0.04;
+      this.葱身.scale.set(1, 1 - Math.sin(时间 * 2.4) * 0.02, 1);
+    } else {
+      // 正常/加速滑行雕刻漂移
+      const 倾角 = -侧偏 * 0.28 - 总漂 * 0.36 + 离心 * 0.16;
+      this.滑板组.rotation.z = Math.max(-0.36, Math.min(0.36, 倾角));
+      this.滑板组.rotation.y = 总漂 * 0.38 + 侧偏 * 0.14;
+      this.滑板组.position.y = 是大喷 ? 0.04 : 0;
+      this.滑板组.rotation.x = 是大喷 ? -0.14 : 是双喷 ? -0.09 : 0;
+      this.葱身.rotation.x = 喷吹度 * 0.18;
+      this.葱身.rotation.z = 倾角 * 0.35 + 震 * 0.08;
+      const 蹲缩 = Math.min(0.14, 喷吹度 * 0.08 + Math.abs(总漂) * 0.10);
+      this.葱身.scale.set(1 + 蹲缩 * 0.6, 1 - 蹲缩, 1 + 蹲缩 * 0.4);
+    }
+
+    // 重创受击形变：滑板震飞翘起，大葱拦腰压扁折弯
+    if (重创.激活) {
+      this.滑板组.position.x += 重创.推向 * 0.34 * 重创.包络;
+      this.滑板组.position.y += 重创.包络 * 0.36;
+      this.滑板组.rotation.z += -重创.推向 * 0.46 * 重创.包络 + 重创.震波 * 0.22;
+      this.葱身.scale.set(1 + 重创.扁压 * 0.34, Math.max(0.56, 1 - 重创.扁压 * 0.42), 1 + 重创.扁压 * 0.26);
+      this.葱身.rotation.z += -重创.推向 * 0.48 * 重创.包络;
+    }
+
+    // 4. 短小四肢动作（腿随滑板半蹲、手臂外展平衡/挥拳欢呼/扑腾）
+    const 腿蹲度 = 加速中 ? 0.22 : Math.abs(总漂) > 0.1 ? 0.18 : 0.05;
+    this.左腿枢.scale.set(1, 1 - 腿蹲度, 1);
+    this.右腿枢.scale.set(1, 1 - 腿蹲度, 1);
+    if (重创.激活 && !是攻击) {
+      this.左臂枢.rotation.set(0, 0, 1.15 * 重创.包络 + 重创.震波 * 0.4);
+      this.右臂枢.rotation.set(0, 0, -1.15 * 重创.包络 - 重创.震波 * 0.4);
+    } else if (亡态) {
+      const d = 亡态.终倒;
+      const 蓄 = 亡态.蓄;
+      this.左臂枢.rotation.set(0.3 * d, 0.4 * d, -0.22 + 0.55 * 蓄 + 1.12 * d);
+      this.右臂枢.rotation.set(-0.2 * d, -0.4 * d, 0.22 - 0.55 * 蓄 - 1.12 * d);
+    } else if (是吟唱) {
+      const 摇 = Math.sin(时间 * 3.5) * 0.16;
+      this.左臂枢.rotation.set(-0.2, 0.15, 1.18 + 摇);
+      this.右臂枢.rotation.set(-0.2, -0.15, -1.18 - 摇);
+    } else if (是冲线 || 是跳舞) {
+      this.左臂枢.rotation.set(0, Math.sin(时间 * 14) * 0.3, 1.05 + Math.cos(时间 * 14) * 0.22);
+      this.右臂枢.rotation.set(0, -Math.sin(时间 * 14) * 0.3, -1.05 - Math.cos(时间 * 14) * 0.22);
+    } else if (是飞天 || 是打晕 || 是失控) {
+      this.左臂枢.rotation.set(0, Math.sin(时间 * 16) * 0.4, 0.72 + Math.cos(时间 * 16) * 0.36);
+      this.右臂枢.rotation.set(0, -Math.sin(时间 * 16) * 0.4, -0.72 - Math.cos(时间 * 16) * 0.36);
+    } else if (是普攻) {
+      this.左臂枢.rotation.set(0, 0.85 * 攻出击 - 0.35 * 攻蓄力, 0.35);
+      this.右臂枢.rotation.set(0, -0.85 * 攻出击 + 0.35 * 攻蓄力, -0.35);
+    } else if (是攻击) {
+      this.左臂枢.rotation.set(0, 攻向 * 0.35 * 攻出击, 0.45 * 攻蓄力 - 0.55 * 攻出击);
+      this.右臂枢.rotation.set(0, 攻向 * 0.35 * 攻出击, -0.45 * 攻蓄力 + 0.55 * 攻出击);
+    } else {
+      const 平衡摆 = 侧偏 * 0.55 + Math.sin(时间 * 5.2) * 0.14;
+      this.左臂枢.rotation.set(0, 喷吹度 * 0.35, -0.22 + 平衡摆);
+      this.右臂枢.rotation.set(0, -喷吹度 * 0.35, 0.22 + 平衡摆);
+    }
+
+    // 5. 头顶超高绿葱发（平时笔直冲天贼高，喷气大力向后飘逸，攻击横向/向前拉长鞭扫！）
+    if (是普攻) {
+      // 后撤弯弓蓄力 -> 朝正前方(+Z)水平甩出长葱叶鞭！
+      this.叶发根.rotation.set(-0.48 * 攻蓄力 + 0.72 * 攻出击, 0, Math.sin(时间 * 6) * 0.04);
+      this.叶发根.scale.set(1 + 0.16 * 攻出击, 1 + 0.62 * 攻出击, 1 + 0.16 * 攻出击);
+      this.尾叶群.forEach((叶, i) => {
+        叶.基组.rotation.set(叶.基准XRot * 0.2 + 0.10 * 攻出击, 叶.偏Y, 叶.基准ZRot * 0.2);
+        叶.中节.rotation.set(0.08 * 攻出击, 0, 0);
+        叶.梢节.rotation.set((i === 4 ? -0.18 : 0.06) * 攻出击, 0, 0);
+      });
+    } else if (是攻击) {
+      // 蓄力反弯 -> 出击顺着攻向水平狂扫且拉长成绿叶长鞭（严格水平高度绝不插地）！
+      this.叶发根.rotation.set(
+        0.08 * 攻出击,
+        攻向 * 0.22 * 攻出击,
+        攻向 * 0.48 * 攻蓄力 - 攻向 * 0.86 * 攻出击
+      );
+      this.叶发根.scale.set(1 + 0.18 * 攻出击, 1 + 0.65 * 攻出击, 1 + 0.18 * 攻出击);
+      this.尾叶群.forEach((叶, i) => {
+        叶.基组.rotation.set(叶.基准XRot * 0.25, 叶.偏Y, 叶.基准ZRot * 0.25 - 攻向 * 0.08 * 攻出击);
+        叶.中节.rotation.set(0, 0, -攻向 * (0.06 + (i % 2) * 0.04) * 攻出击);
+        叶.梢节.rotation.set(0, 0, -攻向 * 0.08 * 攻出击);
+      });
+    } else if (是吟唱) {
+      // 六根葱叶呈莲花状向四周展开并徐徐摇曳召唤
+      this.叶发根.rotation.set(Math.sin(时间 * 2.4) * 0.08, 时间 * 0.4, Math.cos(时间 * 2.1) * 0.08);
+      this.叶发根.scale.set(1.06, 1.08, 1.06);
+      this.尾叶群.forEach((叶, i) => {
+        const 角 = (i / this.尾叶群.length) * Math.PI * 2;
+        叶.基组.rotation.set(Math.sin(角) * 0.42 + Math.sin(时间 * 3 + i) * 0.12, 叶.偏Y, Math.cos(角) * 0.42);
+        叶.中节.rotation.set(0.18, 0, 0);
+        叶.梢节.rotation.set(0.16, 0, 0);
+      });
+    } else if (亡态) {
+      const d = 亡态.终倒;
+      const w = 1 - 亡态.倒;
+      this.叶发根.rotation.set(-0.04 + 0.12 * d, 0, 0.16 * 亡态.蓄 - 0.22 * d);
+      this.叶发根.scale.set(1.0, 1.0 - 0.14 * d, 1.0);
+      this.尾叶群.forEach((叶, i) => {
+        const 站基X = 叶.基准XRot + Math.sin(-叶.相位) * 0.06;
+        const 站中X = Math.sin(-叶.相位 - 0.7) * 0.05;
+        const 站中Z = 叶.基准ZRot * 0.35;
+        const 站梢X = (i === 4 ? -0.78 : 叶.基准XRot * 0.3) + Math.sin(-叶.相位 - 1.4) * 0.06;
+        const 站梢Z = i === 4 ? 0.46 : 叶.基准ZRot * 0.25;
+        叶.基组.rotation.set(站基X * (1 - 0.6 * d), 叶.偏Y, 叶.基准ZRot * (1 - 0.7 * d) - 0.10 * d);
+        叶.中节.rotation.set(站中X * w + 0.08 * d, 0, 站中Z * w - 0.06 * d);
+        叶.梢节.rotation.set(站梢X * w + 0.06 * d, 0, 站梢Z * w - 0.05 * d);
+      });
+    } else {
+      const 后飘倾角 = -(0.04 + Math.min(1.02, 喷吹度 * 0.78 + Math.min(0.24, 有效速 / 95)));
+      const 离心侧甩 = 离心 * 0.24 - 侧偏 * 0.16 + (重创.激活 ? -重创.推向 * 0.48 * 重创.包络 : 0);
+      this.叶发根.rotation.set(后飘倾角, 0, Math.max(-0.56, Math.min(0.56, 离心侧甩)));
+      this.叶发根.scale.set(1.0, 1.0 + 喷吹度 * 0.26, 1.0);
+
+      const 抖频 = 8.5 + 有效速 * 0.42 + 喷吹度 * 12;
+      this.尾叶群.forEach((叶, i) => {
+        const 浪 = Math.sin(时间 * 抖频 - 叶.相位);
+        const 扑腾 = 是飞天 ? Math.sin(时间 * 20 + i) * 0.32 : 0;
+        const 炸毛 = 重创.激活 ? Math.sin(i * 2.1 + 重创.进度 * 18) * 0.65 * 重创.包络 : 0;
+        叶.基组.rotation.set(
+          叶.基准XRot - 喷吹度 * 0.26 + 浪 * (0.06 + 喷吹度 * 0.12) + 扑腾,
+          叶.偏Y,
+          叶.基准ZRot + 离心 * 0.14 + 炸毛
+        );
+        叶.中节.rotation.set(
+          -喷吹度 * 0.28 + Math.sin(时间 * 抖频 - 叶.相位 - 0.7) * (0.05 + 喷吹度 * 0.10),
+          0,
+          叶.基准ZRot * 0.35 + 炸毛 * 0.5
+        );
+        叶.梢节.rotation.set(
+          (i === 4 ? -0.78 : 叶.基准XRot * 0.3) - 喷吹度 * 0.22 + Math.sin(时间 * 抖频 - 叶.相位 - 1.4) * (0.06 + 喷吹度 * 0.12),
+          0,
+          i === 4 ? 0.32 + Math.cos(时间 * 抖频) * 0.14 : 叶.基准ZRot * 0.25
+        );
+      });
+    }
+
+    // 6. 防滑板斜坡穿地兜底
+    if (!是否腾空 && !是死亡) {
+      const 底地 = Math.max(
+        获取局部地面高度(-0.38, 0.52, 环境),
+        获取局部地面高度(0.38, 0.52, 环境),
+        获取局部地面高度(-0.38, -0.52, 环境),
+        获取局部地面高度(0.38, -0.52, 环境)
+      );
+      if (this.滑板组.position.y < 底地) {
+        this.滑板组.position.y = 底地;
+      }
+    }
+
+    // 7. 翠绿立葱滑板拖尾残影
+    this.模型组.updateWorldMatrix(true, false);
+    this.滑板组.updateWorldMatrix(true, false);
+    this.模型组.getWorldQuaternion(_临时模型四元数);
+    _临时逆四元数.copy(_临时模型四元数).invert();
+    _临时向量2.set(0, 0, -1).applyQuaternion(_临时模型四元数);
+
+    for (const g of this.残影队列) {
+      g.存活时间 += dt;
+      if (g.存活时间 < g.寿命) {
+        const 进度 = g.存活时间 / g.寿命;
+        const 渐隐 = Math.pow(1.0 - 进度, 1.45);
+        const 后飘速度 = 有效速 < 8 ? 12 : 有效速 < 30 ? 4.5 : 2.0;
+        g.世界坐标.addScaledVector(g.后移方向, 后飘速度 * dt);
+        _临时向量.copy(g.世界坐标);
+        this.模型组.worldToLocal(_临时向量);
+        g.mesh.position.copy(_临时向量);
+        g.mesh.quaternion.copy(_临时逆四元数).multiply(g.世界四元数);
+        const 缩 = 1.0 - 进度 * 0.12;
+        g.mesh.scale.set(g.生成缩放.x * 缩, g.生成缩放.y * 缩, g.生成缩放.z * 缩);
+        g.mesh.visible = true;
+        g.材质.opacity = 渐隐 * g.初始透明度;
+      } else {
+        g.mesh.visible = false;
+      }
+    }
+
+    const 高速 = 有效速 > 12 || 加速中;
+    const 采样间隔 = 是大喷 ? 0.018 : 是双喷 ? 0.025 : 0.036;
+    if (高速) {
+      this.残影采样计时 += dt;
+      if (this.残影采样计时 >= 采样间隔) {
+        this.残影采样计时 = 0;
+        const 可用 =
+          this.残影队列.find((g) => g.存活时间 >= g.寿命) ||
+          this.残影队列.reduce((a, b) => (a.存活时间 / a.寿命 > b.存活时间 / b.寿命 ? a : b));
+        this.滑板组.getWorldPosition(可用.世界坐标);
+        可用.世界坐标.addScaledVector(_临时向量2, 0.3);
+        this.滑板组.getWorldQuaternion(可用.世界四元数);
+        可用.后移方向.copy(_临时向量2);
+        可用.生成缩放.copy(this.滑板组.scale);
+        可用.材质.color.setHex(是大喷 ? 0x22d3ee : 0x4ade80);
+        可用.初始透明度 = 是大喷 ? 0.38 : 是双喷 ? 0.32 : 0.22;
+        可用.存活时间 = 0;
+        可用.寿命 = 是大喷 ? 0.24 : 0.20;
+      }
+    }
+  }
+}
+
+// ------------------------------------------
+// 5. 白色大肥蛆精细骨骼蒙皮蠕动实现
+//    - 无任何四肢与轮子，22级脊柱骨骼+22级肌肉膨胀子骨构成连续软体蒙皮网格
+//    - 严格遵循生物步态：头部锚定咬地不动 -> 腰部高高拱起悬空桥 -> 尾部粘滞前拖 -> 尾部沉重压扁不动 -> 舒展身体 -> 头部前推 + 从头到尾依次波动的非线性粘滞肉浪
+// ------------------------------------------

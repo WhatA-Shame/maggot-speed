@@ -825,7 +825,7 @@ class Game {
     this.prewarmGpu();
     this.audio.setSong(this.settings.song ?? this.map.bgm);
     this.audio.startMusic();
-    this.gate?.set(0);
+    this.gate?.set?.(0);
     this.last = performance.now();
     $('keys').classList.remove('hidden');
     clearTimeout(this.keysT);
@@ -887,7 +887,7 @@ class Game {
     this.prewarmGpu();
     this.audio.setSong(this.settings.song ?? this.map.bgm);
     this.audio.startMusic();
-    this.gate?.set(0);
+    this.gate?.set?.(0);
     this.last = performance.now();
     $('keys').classList.remove('hidden');
     clearTimeout(this.keysT);
@@ -930,7 +930,7 @@ class Game {
       if (n !== this.cdShown && n <= 3) {
         this.cdShown = n;
         this.hud.countdown(n < 3 ? String(3 - n) : 'GO!');
-        this.gate?.set(n < 3 ? n + 1 : 4);
+        this.gate?.set?.(n < 3 ? n + 1 : 4);
         this.audio.play(n < 3 ? 'count' : 'go');
       }
       if (inp.upPressed && !this.startTried) {

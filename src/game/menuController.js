@@ -556,7 +556,7 @@ export class MenuController {
     P.modelHolder.rotation.y += dt * 0.75;
 
     if (P.wackyInstance) {
-      P.wackyInstance.设置动作('连喷');
+      P.wackyInstance.设置动作('中加速');
       P.wackyInstance.更新(t, dt, 40, 0);
     }
     for (const w of P.wheels) {
