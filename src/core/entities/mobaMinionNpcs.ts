@@ -14,6 +14,8 @@ import {
   创建放样截面几何,
   创建圆角方体几何,
   创建弯管几何,
+  创建伪随机,
+  设画布纹理,
   平滑阻尼,
   平滑体积缩放,
 } from './jungleSculptHelpers.ts';
@@ -102,6 +104,170 @@ function 获取蓝光粒子贴图(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   缓存光粒子贴图 = tex;
   return tex;
+}
+
+let 缓存红兵冠毛材质: THREE.MeshPhysicalMaterial | null = null;
+function 获取红兵冠毛材质(): THREE.MeshPhysicalMaterial {
+  if (缓存红兵冠毛材质) return 缓存红兵冠毛材质;
+  const rng = 创建伪随机(20261206);
+  const w = 256;
+  const h = 256;
+
+  const 色板 = document.createElement('canvas');
+  色板.width = w;
+  色板.height = h;
+  const sCtx = 色板.getContext('2d')!;
+
+  // 自下(冠座根部 y=256, v=0)向上(冠毛梢端 y=0, v=1)渐亮的猩红马鬃底色
+  const 基渐 = sCtx.createLinearGradient(0, h, 0, 0);
+  基渐.addColorStop(0.0, '#4f0808');
+  基渐.addColorStop(0.22, '#8b1111');
+  基渐.addColorStop(0.62, '#c81e1e');
+  基渐.addColorStop(0.88, '#e12d2d');
+  基渐.addColorStop(1.0, '#f05252');
+  sCtx.fillStyle = 基渐;
+  sCtx.fillRect(0, 0, w, h);
+
+  const 凸板 = document.createElement('canvas');
+  凸板.width = w;
+  凸板.height = h;
+  const bCtx = 凸板.getContext('2d')!;
+  bCtx.fillStyle = '#5a5a5a';
+  bCtx.fillRect(0, 0, w, h);
+
+  const 糙板 = document.createElement('canvas');
+  糙板.width = w;
+  糙板.height = h;
+  const rCtx = 糙板.getContext('2d')!;
+  const 糙渐 = rCtx.createLinearGradient(0, h, 0, 0);
+  糙渐.addColorStop(0.0, '#eeeeee');
+  糙渐.addColorStop(0.65, '#cccccc');
+  糙渐.addColorStop(1.0, '#b8b8b8');
+  rCtx.fillStyle = 糙渐;
+  rCtx.fillRect(0, 0, w, h);
+
+  // 密织纵向冠毛纤维束与毛丝沟壑
+  const 毛色表 = ['#450606', '#7f1d1d', '#b91c1c', '#dc2626', '#ef4444', '#f87171'];
+  for (let i = 0; i < 420; i++) {
+    const x0 = rng() * w;
+    const x1 = x0 + (rng() - 0.5) * 7;
+    const xm = (x0 + x1) * 0.5 + (rng() - 0.5) * 5;
+    const lw = 0.8 + rng() * 1.9;
+    const yStart = h * (0.86 + rng() * 0.14);
+    const yEnd = rng() * h * 0.12;
+    const 选色 = 毛色表[Math.floor(rng() * 毛色表.length)];
+
+    sCtx.strokeStyle = 选色;
+    sCtx.globalAlpha = 0.42 + rng() * 0.48;
+    sCtx.lineWidth = lw;
+    sCtx.beginPath();
+    sCtx.moveTo(x0, yStart);
+    sCtx.quadraticCurveTo(xm, h * 0.5, x1, yEnd);
+    sCtx.stroke();
+
+    const 凹凸明度 = Math.floor(35 + rng() * 210);
+    bCtx.strokeStyle = `rgb(${凹凸明度},${凹凸明度},${凹凸明度})`;
+    bCtx.globalAlpha = 0.55 + rng() * 0.35;
+    bCtx.lineWidth = lw * 0.95;
+    bCtx.beginPath();
+    bCtx.moveTo(x0, yStart);
+    bCtx.quadraticCurveTo(xm, h * 0.5, x1, yEnd);
+    bCtx.stroke();
+
+    const 糙度灰 = Math.floor(170 + rng() * 72);
+    rCtx.strokeStyle = `rgb(${糙度灰},${糙度灰},${糙度灰})`;
+    rCtx.globalAlpha = 0.45;
+    rCtx.lineWidth = lw;
+    rCtx.beginPath();
+    rCtx.moveTo(x0, yStart);
+    rCtx.quadraticCurveTo(xm, h * 0.5, x1, yEnd);
+    rCtx.stroke();
+  }
+  sCtx.globalAlpha = 1;
+  bCtx.globalAlpha = 1;
+  rCtx.globalAlpha = 1;
+
+  // 根部深色扎束阴影带，强化冠座嵌入层次
+  const 根影 = sCtx.createLinearGradient(0, h, 0, h * 0.78);
+  根影.addColorStop(0.0, 'rgba(35, 4, 4, 0.72)');
+  根影.addColorStop(1.0, 'rgba(35, 4, 4, 0.0)');
+  sCtx.fillStyle = 根影;
+  sCtx.fillRect(0, h * 0.78, w, h * 0.22);
+
+  const 颜色贴图 = 设画布纹理(色板, true, 1, 1);
+  const 凹凸贴图 = 设画布纹理(凸板, false, 1, 1);
+  const 粗糙贴图 = 设画布纹理(糙板, false, 1, 1);
+
+  缓存红兵冠毛材质 = new THREE.MeshPhysicalMaterial({
+    map: 颜色贴图,
+    bumpMap: 凹凸贴图,
+    bumpScale: 0.024,
+    roughnessMap: 粗糙贴图,
+    roughness: 0.94,
+    metalness: 0.02,
+    sheen: 0.92,
+    sheenRoughness: 0.46,
+    sheenColor: new THREE.Color(0xff8a8a),
+  });
+  return 缓存红兵冠毛材质;
+}
+
+function 创建红兵冠毛几何(p: number): THREE.BufferGeometry {
+  const 羽形 = new THREE.Shape();
+  羽形.absarc(0, 0.26 * p, 0.375 * p, -0.62, Math.PI + 0.38, false);
+  羽形.absarc(0, 0.26 * p, 0.228 * p, Math.PI + 0.38, -0.62, true);
+  羽形.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(羽形, {
+    depth: 0.056 * p,
+    bevelEnabled: true,
+    bevelThickness: 0.011 * p,
+    bevelSize: 0.008 * p,
+    bevelSegments: 3,
+    curveSegments: 28,
+  });
+  geo.translate(0, 0, -0.028 * p);
+
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  const cy = 0.26 * p;
+  const rInner = 0.228 * p;
+  const rSpan = 0.147 * p;
+  const aMin = -0.62;
+  const aSpan = Math.PI + 1.0;
+
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+
+    const dy = y - cy;
+    const r = Math.hypot(x, dy);
+    let ang = Math.atan2(dy, x);
+    if (ang < -1.0) ang += Math.PI * 2;
+    const rNorm = Math.max(0, Math.min(1, (r - rInner) / rSpan));
+    const uArc = Math.max(0, Math.min(1, (ang - aMin) / aSpan));
+
+    // 中腹微微蓬松外鼓，毛梢略收并带细腻鬃毛锯齿起伏，告别死板光滑金属片轮廓
+    const 毛蓬宽 = 0.84 + 0.46 * Math.sin(rNorm * Math.PI * 0.88);
+    z *= 毛蓬宽;
+    if (rNorm > 0.68 && r > 1e-5) {
+      const 梢权 = (rNorm - 0.68) / 0.32;
+      const 鬃齿 = (Math.sin(ang * 24) * 0.0065 + Math.cos(ang * 43) * 0.0035) * p * 梢权;
+      const r新 = r + 鬃齿;
+      x = (x / r) * r新;
+      y = cy + (dy / r) * r新;
+    }
+
+    pos.setXYZ(i, x, y, z);
+    if (uv) {
+      uv.setXY(i, uArc * 3.0, 0.03 + rNorm * 0.94);
+    }
+  }
+  pos.needsUpdate = true;
+  if (uv) uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // 保留轴心锚定的Z轴居中挤出（兼容沿局部原点的不对称盔饰/武器轮廓）
@@ -205,6 +371,21 @@ function 创建高达流线肩甲几何(m: number, sx: number): THREE.BufferGeom
         arr[i + 2] = tmp;
       }
       idx.needsUpdate = true;
+    } else {
+      const pos = geo.attributes.position;
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i += 3) {
+        const x1 = pos.getX(i + 1), y1 = pos.getY(i + 1), z1 = pos.getZ(i + 1);
+        pos.setXYZ(i + 1, pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2));
+        pos.setXYZ(i + 2, x1, y1, z1);
+        if (uv) {
+          const u1 = uv.getX(i + 1), v1 = uv.getY(i + 1);
+          uv.setXY(i + 1, uv.getX(i + 2), uv.getY(i + 2));
+          uv.setXY(i + 2, u1, v1);
+        }
+      }
+      pos.needsUpdate = true;
+      if (uv) uv.needsUpdate = true;
     }
     geo.computeVertexNormals();
   }
@@ -566,141 +747,214 @@ interface 小兵阵营材质 {
   蓝玻璃材: THREE.MeshPhysicalMaterial;
 }
 
-// 蓝兵专属：流线V形蓝色半透玻璃护目镜（无盒子堆砌，全部斜切曲线挤出）
-function 构建V形玻璃眼镜(p: number, 配色: 小兵阵营材质): THREE.Group {
-  const 眼镜组 = new THREE.Group();
-  眼镜组.position.set(0, 0.23 * p, 0.254 * p);
-
-  const 片状 = new THREE.Shape();
-  片状.moveTo(0.012 * p, -0.025 * p);
-  片状.lineTo(0.228 * p, 0.100 * p);
-  片状.quadraticCurveTo(0.220 * p, 0.01 * p, 0.172 * p, -0.044 * p);
-  片状.lineTo(0.014 * p, -0.056 * p);
-  片状.closePath();
-
-  const 右镜片几何 = new THREE.ExtrudeGeometry(片状, {
-    depth: 0.015 * p,
-    bevelEnabled: true,
-    bevelThickness: 0.003 * p,
-    bevelSize: 0.003 * p,
-    bevelSegments: 2,
-  });
-
-  const 框形 = new THREE.Shape();
-  框形.moveTo(0.008 * p, -0.006 * p);
-  框形.lineTo(0.235 * p, 0.114 * p);
-  框形.lineTo(0.242 * p, 0.095 * p);
-  框形.lineTo(0.012 * p, -0.026 * p);
-  框形.closePath();
-  const 右上框几何 = 居中挤出(框形, 0.022 * p, 0.003 * p, 0.003 * p, 1);
-
-  for (const sx of [-1, 1]) {
-    const 翼枢 = new THREE.Group();
-    翼枢.rotation.y = sx * -0.18;
-
-    const 镜片 = new THREE.Mesh(右镜片几何, 配色.蓝玻璃材);
-    if (sx < 0) 镜片.scale.x = -1;
-    翼枢.add(镜片);
-
-    const 上框 = new THREE.Mesh(右上框几何, 配色.副甲材);
-    if (sx < 0) 上框.scale.x = -1;
-    上框.position.z = 0.008 * p;
-    翼枢.add(上框);
-
-    // 弯曲贴合太阳穴的镜腿（TubeGeometry）
-    const 腿曲线 = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(sx * 0.22 * p, 0.09 * p, 0.005 * p),
-      new THREE.Vector3(sx * 0.25 * p, 0.07 * p, -0.09 * p),
-      new THREE.Vector3(sx * 0.23 * p, 0.02 * p, -0.20 * p),
-    ]);
-    const 镜腿 = new THREE.Mesh(new THREE.TubeGeometry(腿曲线, 8, 0.011 * p, 6, false), 配色.副甲材);
-    const 镜腿灯 = new THREE.Mesh(new THREE.OctahedronGeometry(0.018 * p, 0), 配色.光效材);
-    镜腿灯.position.set(sx * 0.245 * p, 0.075 * p, -0.055 * p);
-    翼枢.add(镜腿, 镜腿灯);
-
-    眼镜组.add(翼枢);
+// 蓝兵专属：V形窄腰宽肩流线机甲胸腹（彻底告别圆柱桶状身材）
+function 创建蓝兵V形胸腹几何(p: number): THREE.BufferGeometry {
+  const 截面列: [number, number, number, number][] = [
+    // [y比率, 半宽rx, 半深rz, 前胸脊偏]
+    [0.0, 0.145, 0.100, 0.0],
+    [0.18, 0.122, 0.090, 0.0],
+    [0.36, 0.148, 0.106, 0.012],
+    [0.56, 0.212, 0.138, 0.026],
+    [0.74, 0.254, 0.152, 0.032],
+    [0.88, 0.218, 0.132, 0.018],
+    [1.0, 0.118, 0.098, 0.0],
+  ];
+  const 环列: THREE.Vector3[][] = [];
+  const 边 = 16;
+  const 总高 = 0.405 * p;
+  for (const [u, rx, rz, 前凸] of 截面列) {
+    const y = u * 总高;
+    const 环: THREE.Vector3[] = [];
+    for (let j = 0; j < 边; j++) {
+      const a = (j / 边) * Math.PI * 2;
+      const cos = Math.cos(a);
+      // 由下向上放样时使用顺时针角(-a)，确保侧面与上下封盖法线全部朝外
+      const sin = -Math.sin(a);
+      // 四角切棱+前胸折脊+收背轮廓
+      const 棱 = 1 + 0.065 * Math.cos(a * 4);
+      const 胸锋 = sin > 0.15 ? 前凸 * p * Math.pow(sin, 1.3) : 0;
+      const 背收 = sin < 0 ? 0.86 : 1.0;
+      环.push(new THREE.Vector3(cos * rx * p * 棱, y, sin * rz * p * 棱 * 背收 + 胸锋));
+    }
+    环列.push(环);
   }
-
-  const 鼻梁心 = new THREE.Mesh(new THREE.OctahedronGeometry(0.024 * p, 0), 配色.光效材);
-  鼻梁心.scale.set(1.2, 0.85, 0.6);
-  鼻梁心.position.set(0, -0.025 * p, 0.012 * p);
-  眼镜组.add(鼻梁心);
-
-  return 眼镜组;
+  return 创建放样截面几何(环列, true, true);
 }
 
-// 蓝兵全员统一专属：流线蓝白科幻战术头盔（后掠低风阻造型、额檐光核、双侧耳麦舱，与红兵斯巴达高冠完全区分）
-function 构建蓝白科技头盔(p: number, 配色: 小兵阵营材质): THREE.Group {
+// 蓝兵专属：流线棱角机甲肢段（上宽中收/外扩的肌肉护甲剖面，替代圆柱水管肢）
+function 创建蓝兵流线甲肢几何(
+  上rx: number,
+  上rz: number,
+  中rx: number,
+  中rz: number,
+  下rx: number,
+  下rz: number,
+  长: number
+): THREE.BufferGeometry {
+  const 段列: [number, number, number, number][] = [
+    [0.0, 上rx, 上rz, 0.0],
+    [0.24, 上rx * 0.96, 上rz * 0.98, 0.012],
+    [0.52, 中rx, 中rz, 0.018],
+    [0.78, 下rx * 1.08, 下rz * 1.10, 0.010],
+    [1.0, 下rx, 下rz, 0.0],
+  ];
+  const 环列: THREE.Vector3[][] = [];
+  const 边 = 12;
+  for (const [u, rx, rz, 前脊] of 段列) {
+    const y = -u * 长;
+    const 环: THREE.Vector3[] = [];
+    for (let j = 0; j < 边; j++) {
+      const a = (j / 边) * Math.PI * 2;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const 棱 = 1 + 0.075 * Math.cos(a * 4);
+      const 脊突 = sin > 0.25 ? 前脊 * 长 * sin : 0;
+      环.push(new THREE.Vector3(cos * rx * 棱, y, sin * rz * 棱 + 脊突));
+    }
+    环列.push(环);
+  }
+  return 创建放样截面几何(环列, true, true);
+}
+
+// 蓝兵全员统一专属：全封闭棱角机甲战术头甲（无木头人脸/无眼珠/无眉毛，V形光镜面甲+护颌呼吸甲+后掠翼鳍）
+function 构建蓝兵机甲战术头(p: number, 配色: 小兵阵营材质): THREE.Group {
   const 盔组 = new THREE.Group();
 
-  // 洁白流线后掠顶壳（微微后仰并向后延伸，绝无纵脊羽冠与护颊片）
-  const 顶壳 = new THREE.Mesh(
-    new THREE.SphereGeometry(0.278 * p, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.50),
-    配色.副甲材
+  // 1. 棱角前倾后掠白色主头壳（Sculpted Helmet Dome）
+  const 壳几 = new THREE.SphereGeometry(0.185 * p, 20, 14);
+  const pos = 壳几.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const nx = x / (0.185 * p);
+    const ny = y / (0.185 * p);
+    const nz = z / (0.185 * p);
+    // 削平两侧颞部、拉长后脑尾翼、前额微压低形成锐利战盔比例
+    if (Math.abs(nx) > 0.52) x *= 0.86;
+    if (ny < -0.15) {
+      x *= 1 - Math.abs(ny) * 0.24;
+      z *= 1 - Math.abs(ny) * 0.14;
+    }
+    if (nz < 0) z *= 1.24;
+    if (nz > 0.25 && ny > 0.05) z += 0.018 * p * Math.cos(nx * Math.PI * 0.5);
+    pos.setXYZ(i, x, y * 0.88, z);
+  }
+  壳几.computeVertexNormals();
+  const 主盔壳 = new THREE.Mesh(壳几, 配色.副甲材);
+  主盔壳.position.set(0, 0.172 * p, -0.015 * p);
+  主盔壳.rotation.x = -0.10;
+  主盔壳.castShadow = true;
+  盔组.add(主盔壳);
+
+  // 2. 深蓝内衬目镜腔 + 锐利V形发光战术光镜（无眼珠人脸）
+  const 眼槽底 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.168 * p, 0.156 * p, 0.072 * p, 14, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+    配色.深衬材
   );
-  顶壳.scale.set(0.98, 0.92, 1.08);
-  顶壳.rotation.x = -0.14;
-  顶壳.position.set(0, 0.242 * p, -0.012 * p);
-  顶壳.castShadow = true;
-  盔组.add(顶壳);
+  眼槽底.position.set(0, 0.165 * p, 0.012 * p);
+  盔组.add(眼槽底);
 
-  // 前额钴蓝流线眉檐（贴合V形玻璃护目镜上方）
+  const 光镜形 = new THREE.Shape();
+  光镜形.moveTo(-0.125 * p, 0.046 * p);
+  光镜形.lineTo(-0.022 * p, 0.008 * p);
+  光镜形.lineTo(0, -0.014 * p);
+  光镜形.lineTo(0.022 * p, 0.008 * p);
+  光镜形.lineTo(0.125 * p, 0.046 * p);
+  光镜形.lineTo(0.102 * p, -0.012 * p);
+  光镜形.lineTo(0, -0.042 * p);
+  光镜形.lineTo(-0.102 * p, -0.012 * p);
+  光镜形.closePath();
+  const 战术光镜 = new THREE.Mesh(居中挤出(光镜形, 0.045 * p, 0.004 * p, 0.004 * p, 1), 配色.光效材);
+  战术光镜.position.set(0, 0.168 * p, 0.160 * p);
+  战术光镜.rotation.x = 0.08;
+  盔组.add(战术光镜);
+
+  // 3. 钴蓝前额折棱眉檐 + 额心钻石传感棱
   const 眉檐形 = new THREE.Shape();
-  眉檐形.moveTo(-0.24 * p, 0.0);
-  眉檐形.quadraticCurveTo(0, 0.055 * p, 0.24 * p, 0.0);
-  眉檐形.lineTo(0.19 * p, -0.042 * p);
-  眉檐形.quadraticCurveTo(0, 0.005 * p, -0.19 * p, -0.042 * p);
+  眉檐形.moveTo(-0.165 * p, 0.0);
+  眉檐形.lineTo(0, 0.045 * p);
+  眉檐形.lineTo(0.165 * p, 0.0);
+  眉檐形.lineTo(0.125 * p, -0.036 * p);
+  眉檐形.lineTo(0, -0.012 * p);
+  眉檐形.lineTo(-0.125 * p, -0.036 * p);
   眉檐形.closePath();
-  const 蓝眉檐 = new THREE.Mesh(居中挤出(眉檐形, 0.14 * p, 0.008 * p, 0.008 * p, 2), 配色.主甲材);
-  蓝眉檐.rotation.x = Math.PI / 2 - 0.22;
-  蓝眉檐.position.set(0, 0.305 * p, 0.205 * p);
-  盔组.add(蓝眉檐);
+  const 蓝眉檐 = new THREE.Mesh(居中挤出(眉檐形, 0.11 * p, 0.006 * p, 0.006 * p, 1), 配色.主甲材);
+  蓝眉檐.rotation.x = Math.PI / 2 - 0.18;
+  蓝眉檐.position.set(0, 0.226 * p, 0.128 * p);
 
-  // 额心六角战术感测光核
-  const 额灯 = new THREE.Mesh(new THREE.OctahedronGeometry(0.036 * p, 0), 配色.光效材);
-  额灯.scale.set(1.3, 0.85, 0.65);
-  额灯.position.set(0, 0.345 * p, 0.258 * p);
-  盔组.add(额灯);
+  const 额心脊 = new THREE.Mesh(new THREE.ConeGeometry(0.036 * p, 0.16 * p, 4), 配色.主甲材);
+  额心脊.rotation.x = Math.PI * 0.42;
+  额心脊.position.set(0, 0.278 * p, 0.055 * p);
 
-  // 顶部双侧低风阻蓝白导流翼棱 + 发光能量槽（水平后掠，绝非竖直羽冠）
+  const 额晶 = new THREE.Mesh(new THREE.OctahedronGeometry(0.025 * p, 0), 配色.光效材);
+  额晶.scale.set(0.9, 1.35, 0.65);
+  额晶.position.set(0, 0.252 * p, 0.172 * p);
+  盔组.add(蓝眉檐, 额心脊, 额晶);
+
+  // 4. 全封闭折面护颌面甲（彻底封闭下脸，带银色散热棱）
+  const 面甲形 = new THREE.Shape();
+  面甲形.moveTo(-0.125 * p, 0.052 * p);
+  面甲形.lineTo(0, 0.028 * p);
+  面甲形.lineTo(0.125 * p, 0.052 * p);
+  面甲形.lineTo(0.088 * p, -0.058 * p);
+  面甲形.lineTo(0, -0.082 * p);
+  面甲形.lineTo(-0.088 * p, -0.058 * p);
+  面甲形.closePath();
+  const 护颌甲 = new THREE.Mesh(居中挤出(面甲形, 0.075 * p, 0.008 * p, 0.007 * p, 1), 配色.副甲材);
+  护颌甲.position.set(0, 0.095 * p, 0.145 * p);
+  护颌甲.rotation.x = 0.20;
+
+  const 下颌尖 = new THREE.Mesh(new THREE.OctahedronGeometry(0.042 * p, 0), 配色.主甲材);
+  下颌尖.scale.set(1.15, 0.95, 0.95);
+  下颌尖.position.set(0, 0.068 * p, 0.175 * p);
+
+  const 呼吸栅 = new THREE.Mesh(创建圆角方体几何(0.066 * p, 0.036 * p, 0.025 * p, 0.006 * p, 2, 1), 配色.金属件);
+  呼吸栅.position.set(0, 0.086 * p, 0.184 * p);
+  呼吸栅.rotation.x = 0.16;
+  盔组.add(护颌甲, 下颌尖, 呼吸栅);
+
+  // 5. 两侧斜掠护颊翼片 + 菱形耳麦天线鳍
+  const 颊翼形 = new THREE.Shape();
+  颊翼形.moveTo(-0.06 * p, 0.05 * p);
+  颊翼形.lineTo(0.09 * p, 0.03 * p);
+  颊翼形.lineTo(0.07 * p, -0.07 * p);
+  颊翼形.lineTo(-0.04 * p, -0.05 * p);
+  颊翼形.closePath();
+  const 颊翼几 = 居中挤出(颊翼形, 0.026 * p, 0.005 * p, 0.005 * p, 1);
+
   const 导流形 = new THREE.Shape();
-  导流形.moveTo(-0.12 * p, 0.0);
-  导流形.quadraticCurveTo(0.02 * p, 0.048 * p, 0.18 * p, 0.024 * p);
-  导流形.lineTo(0.22 * p, -0.012 * p);
-  导流形.lineTo(-0.12 * p, -0.015 * p);
+  导流形.moveTo(-0.09 * p, 0.0);
+  导流形.lineTo(0.14 * p, 0.075 * p);
+  导流形.lineTo(0.17 * p, 0.035 * p);
+  导流形.lineTo(-0.07 * p, -0.02 * p);
   导流形.closePath();
-  const 导流棱几 = 居中挤出(导流形, 0.028 * p, 0.006 * p, 0.005 * p);
+  const 导流棱几 = 居中挤出(导流形, 0.020 * p, 0.004 * p, 0.004 * p, 1);
 
   for (const sx of [-1, 1]) {
-    const 导流棱 = new THREE.Mesh(导流棱几, 配色.主甲材);
-    导流棱.rotation.y = Math.PI / 2 + sx * -0.10;
-    导流棱.rotation.z = 0.22;
-    导流棱.position.set(sx * 0.135 * p, 0.435 * p, -0.035 * p);
-    盔组.add(导流棱);
+    const 颊甲 = new THREE.Mesh(颊翼几, 配色.主甲材);
+    颊甲.position.set(sx * 0.145 * p, 0.118 * p, 0.072 * p);
+    颊甲.rotation.y = sx * (Math.PI / 2 - 0.34);
+    颊甲.rotation.x = 0.12;
 
-    // 侧耳圆形蓝白通讯舱（衔接V形护目镜镜腿）
-    const 耳舱座 = new THREE.Mesh(new THREE.CylinderGeometry(0.068 * p, 0.075 * p, 0.036 * p, 14), 配色.主甲材);
-    耳舱座.rotation.z = Math.PI / 2;
-    耳舱座.position.set(sx * 0.268 * p, 0.22 * p, -0.025 * p);
-    const 耳舱环 = new THREE.Mesh(new THREE.TorusGeometry(0.052 * p, 0.011 * p, 6, 14), 配色.副甲材);
-    耳舱环.rotation.y = Math.PI / 2;
-    耳舱环.position.set(sx * 0.285 * p, 0.22 * p, -0.025 * p);
-    const 耳舱光 = new THREE.Mesh(new THREE.SphereGeometry(0.026 * p, 8, 8), 配色.光效材);
-    耳舱光.position.set(sx * 0.285 * p, 0.22 * p, -0.025 * p);
-    盔组.add(耳舱座, 耳舱环, 耳舱光);
+    const 耳棱 = new THREE.Mesh(导流棱几, 配色.主甲材);
+    耳棱.rotation.y = Math.PI / 2 + sx * -0.14;
+    耳棱.rotation.z = 0.18;
+    耳棱.position.set(sx * 0.175 * p, 0.228 * p, -0.055 * p);
+
+    const 耳灯 = new THREE.Mesh(new THREE.OctahedronGeometry(0.022 * p, 0), 配色.光效材);
+    耳灯.scale.set(0.6, 1.3, 1.1);
+    耳灯.position.set(sx * 0.172 * p, 0.158 * p, -0.005 * p);
+    盔组.add(颊甲, 耳棱, 耳灯);
   }
 
-  // 后脑流线冷却尾翼与蓝色光栅
-  const 后甲 = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.255 * p, 0.276 * p, 0.11 * p, 16, 1, true, Math.PI * 0.68, Math.PI * 0.64),
-    配色.主甲材
-  );
-  后甲.rotation.x = 0.24;
-  后甲.position.set(0, 0.205 * p, -0.025 * p);
-  const 后光条 = new THREE.Mesh(new THREE.CapsuleGeometry(0.014 * p, 0.12 * p, 4, 8), 配色.光效材);
-  后光条.rotation.z = Math.PI / 2;
-  后光条.position.set(0, 0.21 * p, -0.29 * p);
-  盔组.add(后甲, 后光条);
+  // 后脑流线冷却尾翼
+  const 后尾翼 = new THREE.Mesh(new THREE.ConeGeometry(0.078 * p, 0.15 * p, 4), 配色.主甲材);
+  后尾翼.rotation.x = -Math.PI * 0.56;
+  后尾翼.position.set(0, 0.165 * p, -0.20 * p);
+  const 后光条 = new THREE.Mesh(创建圆角方体几何(0.095 * p, 0.022 * p, 0.024 * p, 0.005 * p, 2, 1), 配色.光效材);
+  后光条.position.set(0, 0.142 * p, -0.205 * p);
+  盔组.add(后尾翼, 后光条);
 
   return 盔组;
 }
@@ -778,7 +1032,7 @@ function 构建红黑斯巴达头盔(p: number, 配色: 小兵阵营材质): THR
     盔组.add(颊甲, 耳护);
   }
 
-  // 流线冠座 + 弧形羽冠（羽脊用曲面挤出）
+  // 流线冠座 + 猩红毛绒冠毛（马鬃纤维纹理+柔光绒毛质地）
   const 冠座形 = new THREE.Shape();
   冠座形.absarc(0, 0.24 * p, 0.26 * p, 0.25, Math.PI - 0.25, false);
   冠座形.absarc(0, 0.24 * p, 0.21 * p, Math.PI - 0.25, 0.25, true);
@@ -788,11 +1042,7 @@ function 构建红黑斯巴达头盔(p: number, 配色: 小兵阵营材质): THR
   冠座.position.set(0, 0.24 * p, -0.01 * p);
   盔组.add(冠座);
 
-  const 羽形 = new THREE.Shape();
-  羽形.absarc(0, 0.26 * p, 0.37 * p, -0.62, Math.PI + 0.38, false);
-  羽形.absarc(0, 0.26 * p, 0.23 * p, Math.PI + 0.38, -0.62, true);
-  羽形.closePath();
-  const 羽冠 = new THREE.Mesh(居中挤出(羽形, 0.054 * p, 0.008 * p, 0.006 * p, 2), 配色.主甲材);
+  const 羽冠 = new THREE.Mesh(创建红兵冠毛几何(p), 获取红兵冠毛材质());
   羽冠.rotation.y = Math.PI / 2;
   羽冠.position.set(0, 0.23 * p, -0.02 * p);
   羽冠.castShadow = true;
@@ -1097,201 +1347,361 @@ abstract class 木娃娃侏儒小兵基类 extends 基类模型 {
     const 高光白 = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const 配色 = this.阵营配色();
 
-    const 胯高 = (0.38 + this.坐姿高度偏) * p;
-    this.上身枢.position.set(0, 胯高, 0);
-
-    // 车削曲面胸甲轮廓（收腰宽肩弧面）
-    const 胸线 = [
-      new THREE.Vector2(0.18 * p, 0.0),
-      new THREE.Vector2(0.245 * p, 0.06 * p),
-      new THREE.Vector2(0.215 * p, 0.18 * p),
-      new THREE.Vector2(0.238 * p, 0.31 * p),
-      new THREE.Vector2(0.195 * p, 0.37 * p),
-      new THREE.Vector2(0.14 * p, 0.39 * p),
-    ];
-    const 胸肚 = new THREE.Mesh(new THREE.LatheGeometry(胸线, 18), 配色.主甲材);
-    胸肚.castShadow = true;
-    this.上身枢.add(胸肚);
-
-    // 雕琢倒梯形护胸甲片
-    const 胸片形 = new THREE.Shape();
-    胸片形.moveTo(-0.14 * p, 0.10 * p);
-    胸片形.lineTo(0.14 * p, 0.10 * p);
-    胸片形.lineTo(0.095 * p, -0.10 * p);
-    胸片形.lineTo(-0.095 * p, -0.10 * p);
-    胸片形.closePath();
-    const 胸甲块 = new THREE.Mesh(居中挤出(胸片形, 0.04 * p, 0.012 * p, 0.01 * p), 配色.副甲材);
-    胸甲块.position.set(0, 0.25 * p, 0.21 * p);
-    胸甲块.rotation.x = -0.08;
-    const 胸徽核 = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.045 * p, 0),
-      this.阵营 === 'blue' ? 配色.光效材 : 配色.主甲材
-    );
-    胸徽核.scale.set(1, 1.25, 0.55);
-    胸徽核.position.set(0, 0.26 * p, 0.24 * p);
-    this.上身枢.add(胸甲块, 胸徽核);
-
-    const 领圈 = new THREE.Mesh(new THREE.TorusGeometry(0.175 * p, 0.036 * p, 8, 18), 配色.副甲材);
-    领圈.rotation.x = Math.PI / 2;
-    领圈.position.y = 0.37 * p;
-    this.上身枢.add(领圈);
-
-    const 腰带 = new THREE.Mesh(new THREE.TorusGeometry(0.228 * p, 0.036 * p, 8, 18), 配色.深衬材);
-    腰带.rotation.x = Math.PI / 2;
-    腰带.position.y = 0.08 * p;
-    this.上身枢.add(腰带);
-
-    // 背后机械齿轮基座 + 旋转小发条
-    const 发条材 = this.阵营 === 'blue' ? 配色.金属件 : 配色.副甲材;
-    this.发条枢.position.set(0, 0.22 * p, -0.22 * p);
-    const 轴 = new THREE.Mesh(new THREE.CylinderGeometry(0.026 * p, 0.026 * p, 0.12 * p, 8), 发条材);
-    轴.rotation.x = Math.PI / 2;
-    this.发条枢.add(轴);
-    for (const sy of [-1, 1]) {
-      const 环 = new THREE.Mesh(new THREE.TorusGeometry(0.060 * p, 0.017 * p, 8, 14), 发条材);
-      环.position.set(0, sy * 0.062 * p, -0.06 * p);
-      this.发条枢.add(环);
-    }
-    this.上身枢.add(this.发条枢);
-
-    // 雕琢战士木头 + 可眨眼上眼睑（保持冷峻专注战士眉眼）
-    this.头枢.position.set(0, 0.40 * p, 0);
-    const 木头 = new THREE.Mesh(创建雕琢木头几何(p), 浅木材);
-    木头.position.y = 0.21 * p;
-    木头.castShadow = true;
-    this.头枢.add(木头);
-
-    for (const sx of [-1, 1]) {
-      const 耳 = new THREE.Mesh(new THREE.SphereGeometry(0.052 * p, 8, 8), 浅木材);
-      耳.scale.set(0.60, 0.96, 0.82);
-      耳.position.set(sx * 0.255 * p, 0.20 * p, 0);
-      this.头枢.add(耳);
-
-      const 眼白 = new THREE.Mesh(new THREE.SphereGeometry(0.046 * p, 10, 8), 眼白材);
-      眼白.scale.set(1.05, 0.88, 0.60);
-      眼白.position.set(sx * 0.102 * p, 0.224 * p, 0.218 * p);
-      const 眼珠 = new THREE.Mesh(new THREE.SphereGeometry(0.032 * p, 10, 8), 黑瞳材);
-      眼珠.position.set(sx * 0.100 * p, 0.224 * p, 0.234 * p);
-      const 闪 = new THREE.Mesh(new THREE.SphereGeometry(0.012 * p, 6, 6), 高光白);
-      闪.position.set(sx * 0.090 * p, 0.238 * p, 0.260 * p);
-      const 眼睑 = new THREE.Mesh(
-        new THREE.SphereGeometry(0.050 * p, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.54),
-        浅木材
-      );
-      眼睑.scale.set(1.08, 0.92, 0.64);
-      眼睑.position.set(sx * 0.102 * p, 0.224 * p, 0.219 * p);
-      眼睑.rotation.x = -0.92;
-      this.眼睑组.push(眼睑);
-
-      const 剑眉 = new THREE.Mesh(new THREE.CapsuleGeometry(0.012 * p, 0.065 * p, 4, 6), 配色.深衬材);
-      剑眉.rotation.z = Math.PI / 2 + sx * 0.22;
-      剑眉.position.set(sx * 0.105 * p, 0.268 * p, 0.236 * p);
-      this.头枢.add(眼白, 眼珠, 闪, 眼睑, 剑眉);
-    }
-
     if (this.阵营 === 'blue') {
-      this.头枢.add(构建蓝白科技头盔(p, 配色));
-      this.头枢.add(构建V形玻璃眼镜(p, 配色));
+      const 胯高 = (0.405 + this.坐姿高度偏) * p;
+      this.上身枢.position.set(0, 胯高, 0);
+
+      // 1. V形宽肩窄腰机甲胸腹（无圆柱桶躯干、无橡皮圈、无木偶发条）
+      const 胸腹甲 = new THREE.Mesh(创建蓝兵V形胸腹几何(p), 配色.主甲材);
+      胸腹甲.castShadow = true;
+      this.上身枢.add(胸腹甲);
+
+      const 胸甲片形 = new THREE.Shape();
+      胸甲片形.moveTo(-0.165 * p, 0.085 * p);
+      胸甲片形.lineTo(0, 0.105 * p);
+      胸甲片形.lineTo(0.165 * p, 0.085 * p);
+      胸甲片形.lineTo(0.112 * p, -0.075 * p);
+      胸甲片形.lineTo(0, -0.105 * p);
+      胸甲片形.lineTo(-0.112 * p, -0.075 * p);
+      胸甲片形.closePath();
+      const 胸盾板 = new THREE.Mesh(居中挤出(胸甲片形, 0.048 * p, 0.012 * p, 0.010 * p, 1), 配色.副甲材);
+      胸盾板.position.set(0, 0.285 * p, 0.155 * p);
+      胸盾板.rotation.x = -0.14;
+
+      const 胸能量核 = new THREE.Mesh(new THREE.OctahedronGeometry(0.044 * p, 0), 配色.光效材);
+      胸能量核.scale.set(1.05, 1.30, 0.55);
+      胸能量核.position.set(0, 0.295 * p, 0.188 * p);
+
+      const 腹甲分节 = new THREE.Mesh(创建圆角方体几何(0.16 * p, 0.12 * p, 0.045 * p, 0.010 * p, 2, 1), 配色.深衬材);
+      腹甲分节.position.set(0, 0.135 * p, 0.095 * p);
+      this.上身枢.add(胸盾板, 胸能量核, 腹甲分节);
+
+      // 折角战术护领 + 倒梯形前腰裆甲与双侧斜髋甲裙
+      const 护领形 = new THREE.Shape();
+      护领形.moveTo(-0.13 * p, 0.035 * p);
+      护领形.lineTo(0.13 * p, 0.035 * p);
+      护领形.lineTo(0.09 * p, -0.03 * p);
+      护领形.lineTo(-0.09 * p, -0.03 * p);
+      护领形.closePath();
+      const 后护领 = new THREE.Mesh(居中挤出(护领形, 0.036 * p, 0.008 * p, 0.008 * p, 1), 配色.副甲材);
+      后护领.position.set(0, 0.405 * p, -0.092 * p);
+      后护领.rotation.x = -0.25;
+
+      const 髋裙形 = new THREE.Shape();
+      髋裙形.moveTo(-0.055 * p, 0.045 * p);
+      髋裙形.lineTo(0.055 * p, 0.045 * p);
+      髋裙形.lineTo(0.035 * p, -0.085 * p);
+      髋裙形.lineTo(0, -0.105 * p);
+      髋裙形.lineTo(-0.035 * p, -0.085 * p);
+      髋裙形.closePath();
+      const 前腰盾 = new THREE.Mesh(居中挤出(髋裙形, 0.042 * p, 0.008 * p, 0.008 * p, 1), 配色.副甲材);
+      前腰盾.position.set(0, 0.025 * p, 0.105 * p);
+      前腰盾.rotation.x = -0.12;
+      this.上身枢.add(后护领, 前腰盾);
+
+      for (const sx of [-1, 1]) {
+        const 侧腰甲 = new THREE.Mesh(居中挤出(髋裙形, 0.032 * p, 0.007 * p, 0.007 * p, 1), 配色.副甲材);
+        侧腰甲.rotation.y = Math.PI / 2;
+        侧腰甲.rotation.x = sx * 0.22;
+        侧腰甲.position.set(sx * 0.148 * p, 0.028 * p, 0);
+        this.上身枢.add(侧腰甲);
+      }
+
+      this.发条枢.visible = false;
+
+      // 2. 全封闭蓝白机甲战术头（无人脸、无木头色、无呆滞眼珠）
+      this.头枢.position.set(0, 0.405 * p, 0);
+      this.头枢.add(构建蓝兵机甲战术头(p, 配色));
+      this.上身枢.add(this.头枢);
+
+      // 3. 三段棱角机甲武装手臂（无木质圆柱臂）
+      const 上臂几 = 创建蓝兵流线甲肢几何(0.058 * p, 0.062 * p, 0.050 * p, 0.054 * p, 0.040 * p, 0.042 * p, 0.118 * p);
+      const 前臂几 = 创建蓝兵流线甲肢几何(0.044 * p, 0.046 * p, 0.056 * p, 0.058 * p, 0.036 * p, 0.038 * p, 0.096 * p);
+      const 臂甲片几 = 创建圆角方体几何(0.034 * p, 0.072 * p, 0.054 * p, 0.008 * p, 2, 1);
+      const 拳甲几 = 创建圆角方体几何(0.074 * p, 0.064 * p, 0.078 * p, 0.016 * p, 3, 2);
+
+      for (const [sx, 肩, 肘, 腕] of [
+        [-1, this.肩左, this.肘左, this.腕左],
+        [1, this.肩右, this.肘右, this.腕右],
+      ] as const) {
+        肩.position.set(sx * 0.258 * p, 0.315 * p, 0);
+        const 肩球 = new THREE.Mesh(new THREE.SphereGeometry(0.058 * p, 10, 8), 配色.深衬材);
+        const 上臂 = new THREE.Mesh(上臂几, 配色.深衬材);
+        上臂.castShadow = true;
+        const 臂护板 = new THREE.Mesh(臂甲片几, 配色.副甲材);
+        臂护板.position.set(sx * 0.038 * p, -0.058 * p, 0);
+        const 肘球 = new THREE.Mesh(new THREE.SphereGeometry(0.044 * p, 10, 8), 配色.金属件);
+        肘球.position.y = -0.118 * p;
+        肩.add(肩球, 上臂, 臂护板, 肘球);
+
+        肘.position.set(0, -0.118 * p, 0);
+        const 前臂 = new THREE.Mesh(前臂几, 配色.副甲材);
+        前臂.castShadow = true;
+        const 腕甲棱 = new THREE.Mesh(臂甲片几, 配色.主甲材);
+        腕甲棱.scale.set(0.85, 0.95, 0.85);
+        腕甲棱.position.set(sx * 0.034 * p, -0.052 * p, 0.008 * p);
+        肘.add(前臂, 腕甲棱);
+
+        腕.position.set(0, -0.098 * p, 0);
+        const 腕球 = new THREE.Mesh(new THREE.SphereGeometry(0.036 * p, 8, 8), 配色.金属件);
+        const 拳甲 = new THREE.Mesh(拳甲几, 配色.深衬材);
+        拳甲.position.set(0, -0.028 * p, 0.008 * p);
+        const 指节甲 = new THREE.Mesh(创建圆角方体几何(0.068 * p, 0.026 * p, 0.046 * p, 0.007 * p, 2, 1), 配色.副甲材);
+        指节甲.position.set(0, -0.026 * p, 0.032 * p);
+        腕.add(腕球, 拳甲, 指节甲);
+
+        肘.add(腕);
+        肩.add(肘);
+        this.上身枢.add(肩);
+      }
+
+      // 4. 三段棱角机甲战腿：健壮腿甲 + 菱形护膝 + 外扩胫甲 + 流线战靴（总长 0.405*p 精准接地）
+      const 大腿几 = 创建蓝兵流线甲肢几何(0.076 * p, 0.082 * p, 0.066 * p, 0.072 * p, 0.048 * p, 0.050 * p, 0.170 * p);
+      const 小腿几 = 创建蓝兵流线甲肢几何(0.054 * p, 0.058 * p, 0.068 * p, 0.076 * p, 0.042 * p, 0.048 * p, 0.145 * p);
+      const 腿侧板几 = 创建圆角方体几何(0.028 * p, 0.115 * p, 0.072 * p, 0.008 * p, 2, 1);
+
+      const 护膝形 = new THREE.Shape();
+      护膝形.moveTo(0, 0.055 * p);
+      护膝形.lineTo(0.042 * p, 0.01 * p);
+      护膝形.lineTo(0.028 * p, -0.050 * p);
+      护膝形.lineTo(0, -0.062 * p);
+      护膝形.lineTo(-0.028 * p, -0.050 * p);
+      护膝形.lineTo(-0.042 * p, 0.01 * p);
+      护膝形.closePath();
+      const 护膝几 = 居中挤出(护膝形, 0.034 * p, 0.007 * p, 0.007 * p, 1);
+
+      const 靴形 = new THREE.Shape();
+      靴形.moveTo(-0.072 * p, -0.045 * p);
+      靴形.lineTo(0.125 * p, -0.045 * p);
+      靴形.lineTo(0.105 * p, 0.012 * p);
+      靴形.lineTo(0.045 * p, 0.042 * p);
+      靴形.lineTo(-0.062 * p, 0.048 * p);
+      靴形.closePath();
+      const 靴几何 = 居中挤出(靴形, 0.092 * p, 0.014 * p, 0.012 * p, 2);
+      靴几何.rotateY(-Math.PI / 2);
+
+      for (const [sx, 腿, 膝, 踝] of [
+        [-1, this.腿左, this.膝左, this.踝左],
+        [1, this.腿右, this.膝右, this.踝右],
+      ] as const) {
+        腿.position.set(sx * 0.112 * p, 胯高, 0);
+        const 大腿 = new THREE.Mesh(大腿几, 配色.深衬材);
+        大腿.castShadow = true;
+        const 腿外甲 = new THREE.Mesh(腿侧板几, 配色.副甲材);
+        腿外甲.position.set(sx * 0.058 * p, -0.078 * p, 0);
+        const 膝球 = new THREE.Mesh(new THREE.SphereGeometry(0.048 * p, 10, 8), 配色.金属件);
+        膝球.position.y = -0.170 * p;
+        腿.add(大腿, 腿外甲, 膝球);
+
+        膝.position.set(0, -0.170 * p, 0);
+        const 护膝 = new THREE.Mesh(护膝几, 配色.主甲材);
+        护膝.position.set(0, 0.006 * p, 0.054 * p);
+        const 膝灯 = new THREE.Mesh(new THREE.OctahedronGeometry(0.016 * p, 0), 配色.光效材);
+        膝灯.position.set(0, 0.006 * p, 0.076 * p);
+        const 小腿 = new THREE.Mesh(小腿几, 配色.副甲材);
+        小腿.castShadow = true;
+        const 小腿蓝脊 = new THREE.Mesh(腿侧板几, 配色.主甲材);
+        小腿蓝脊.scale.set(0.8, 0.85, 0.72);
+        小腿蓝脊.position.set(sx * 0.048 * p, -0.075 * p, -0.005 * p);
+        膝.add(护膝, 膝灯, 小腿, 小腿蓝脊);
+
+        踝.position.set(0, -0.145 * p, 0);
+        const 踝球 = new THREE.Mesh(new THREE.SphereGeometry(0.040 * p, 8, 8), 配色.金属件);
+        const 战靴 = new THREE.Mesh(靴几何, 配色.主甲材);
+        战靴.position.set(0, -0.031 * p, 0.016 * p);
+        战靴.castShadow = true;
+        const 靴尖白甲 = new THREE.Mesh(靴几何, 配色.副甲材);
+        靴尖白甲.scale.set(0.84, 0.65, 0.56);
+        靴尖白甲.position.set(0, -0.040 * p, 0.068 * p);
+        踝.add(踝球, 战靴, 靴尖白甲);
+
+        膝.add(踝);
+        腿.add(膝);
+        this.躯干.add(腿);
+      }
     } else {
+      const 胯高 = (0.38 + this.坐姿高度偏) * p;
+      this.上身枢.position.set(0, 胯高, 0);
+
+      // 车削曲面胸甲轮廓（收腰宽肩弧面）
+      const 胸线 = [
+        new THREE.Vector2(0.18 * p, 0.0),
+        new THREE.Vector2(0.245 * p, 0.06 * p),
+        new THREE.Vector2(0.215 * p, 0.18 * p),
+        new THREE.Vector2(0.238 * p, 0.31 * p),
+        new THREE.Vector2(0.195 * p, 0.37 * p),
+        new THREE.Vector2(0.14 * p, 0.39 * p),
+      ];
+      const 胸肚 = new THREE.Mesh(new THREE.LatheGeometry(胸线, 18), 配色.主甲材);
+      胸肚.castShadow = true;
+      this.上身枢.add(胸肚);
+
+      // 雕琢倒梯形护胸甲片
+      const 胸片形 = new THREE.Shape();
+      胸片形.moveTo(-0.14 * p, 0.10 * p);
+      胸片形.lineTo(0.14 * p, 0.10 * p);
+      胸片形.lineTo(0.095 * p, -0.10 * p);
+      胸片形.lineTo(-0.095 * p, -0.10 * p);
+      胸片形.closePath();
+      const 胸甲块 = new THREE.Mesh(居中挤出(胸片形, 0.04 * p, 0.012 * p, 0.01 * p), 配色.副甲材);
+      胸甲块.position.set(0, 0.25 * p, 0.21 * p);
+      胸甲块.rotation.x = -0.08;
+      const 胸徽核 = new THREE.Mesh(new THREE.OctahedronGeometry(0.045 * p, 0), 配色.主甲材);
+      胸徽核.scale.set(1, 1.25, 0.55);
+      胸徽核.position.set(0, 0.26 * p, 0.24 * p);
+      this.上身枢.add(胸甲块, 胸徽核);
+
+      const 领圈 = new THREE.Mesh(new THREE.TorusGeometry(0.175 * p, 0.036 * p, 8, 18), 配色.副甲材);
+      领圈.rotation.x = Math.PI / 2;
+      领圈.position.y = 0.37 * p;
+      this.上身枢.add(领圈);
+
+      const 腰带 = new THREE.Mesh(new THREE.TorusGeometry(0.228 * p, 0.036 * p, 8, 18), 配色.深衬材);
+      腰带.rotation.x = Math.PI / 2;
+      腰带.position.y = 0.08 * p;
+      this.上身枢.add(腰带);
+
+      // 背后机械齿轮基座 + 旋转小发条
+      const 发条材 = 配色.副甲材;
+      this.发条枢.position.set(0, 0.22 * p, -0.22 * p);
+      const 轴 = new THREE.Mesh(new THREE.CylinderGeometry(0.026 * p, 0.026 * p, 0.12 * p, 8), 发条材);
+      轴.rotation.x = Math.PI / 2;
+      this.发条枢.add(轴);
+      for (const sy of [-1, 1]) {
+        const 环 = new THREE.Mesh(new THREE.TorusGeometry(0.060 * p, 0.017 * p, 8, 14), 发条材);
+        环.position.set(0, sy * 0.062 * p, -0.06 * p);
+        this.发条枢.add(环);
+      }
+      this.上身枢.add(this.发条枢);
+
+      // 雕琢战士木头 + 可眨眼上眼睑（保持冷峻专注战士眉眼）
+      this.头枢.position.set(0, 0.40 * p, 0);
+      const 木头 = new THREE.Mesh(创建雕琢木头几何(p), 浅木材);
+      木头.position.y = 0.21 * p;
+      木头.castShadow = true;
+      this.头枢.add(木头);
+
+      for (const sx of [-1, 1]) {
+        const 耳 = new THREE.Mesh(new THREE.SphereGeometry(0.052 * p, 8, 8), 浅木材);
+        耳.scale.set(0.60, 0.96, 0.82);
+        耳.position.set(sx * 0.255 * p, 0.20 * p, 0);
+        this.头枢.add(耳);
+
+        const 眼白 = new THREE.Mesh(new THREE.SphereGeometry(0.046 * p, 10, 8), 眼白材);
+        眼白.scale.set(1.05, 0.88, 0.60);
+        眼白.position.set(sx * 0.102 * p, 0.224 * p, 0.218 * p);
+        const 眼珠 = new THREE.Mesh(new THREE.SphereGeometry(0.032 * p, 10, 8), 黑瞳材);
+        眼珠.position.set(sx * 0.100 * p, 0.224 * p, 0.234 * p);
+        const 闪 = new THREE.Mesh(new THREE.SphereGeometry(0.012 * p, 6, 6), 高光白);
+        闪.position.set(sx * 0.090 * p, 0.238 * p, 0.260 * p);
+        const 眼睑 = new THREE.Mesh(
+          new THREE.SphereGeometry(0.050 * p, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.54),
+          浅木材
+        );
+        眼睑.scale.set(1.08, 0.92, 0.64);
+        眼睑.position.set(sx * 0.102 * p, 0.224 * p, 0.219 * p);
+        眼睑.rotation.x = -0.92;
+        this.眼睑组.push(眼睑);
+
+        const 剑眉 = new THREE.Mesh(new THREE.CapsuleGeometry(0.012 * p, 0.065 * p, 4, 6), 配色.深衬材);
+        剑眉.rotation.z = Math.PI / 2 + sx * 0.22;
+        剑眉.position.set(sx * 0.105 * p, 0.268 * p, 0.236 * p);
+        this.头枢.add(眼白, 眼珠, 闪, 眼睑, 剑眉);
+      }
+
       this.头枢.add(构建红黑斯巴达头盔(p, 配色));
-    }
-    this.上身枢.add(this.头枢);
+      this.上身枢.add(this.头枢);
 
-    // 三段可弯折手臂：肩枢 -> 上臂+金属肘球 -> 肘枢 -> 前臂+护腕 -> 腕枢 -> 手掌指握块
-    const 护腕线 = [
-      new THREE.Vector2(0.046 * p, -0.048 * p),
-      new THREE.Vector2(0.064 * p, 0.0),
-      new THREE.Vector2(0.054 * p, 0.048 * p),
-    ];
-    const 护腕几何 = new THREE.LatheGeometry(护腕线, 12);
-    const 握拳几 = 创建圆角方体几何(0.088 * p, 0.072 * p, 0.086 * p, 0.022 * p, 4, 2);
+      // 三段可弯折手臂：肩枢 -> 上臂+金属肘球 -> 肘枢 -> 前臂+护腕 -> 腕枢 -> 手掌指握块
+      const 护腕线 = [
+        new THREE.Vector2(0.046 * p, -0.048 * p),
+        new THREE.Vector2(0.064 * p, 0.0),
+        new THREE.Vector2(0.054 * p, 0.048 * p),
+      ];
+      const 护腕几何 = new THREE.LatheGeometry(护腕线, 12);
+      const 握拳几 = 创建圆角方体几何(0.088 * p, 0.072 * p, 0.086 * p, 0.022 * p, 4, 2);
 
-    for (const [sx, 肩, 肘, 腕] of [
-      [-1, this.肩左, this.肘左, this.腕左],
-      [1, this.肩右, this.肘右, this.腕右],
-    ] as const) {
-      肩.position.set(sx * 0.255 * p, 0.30 * p, 0);
-      const 肩球 = new THREE.Mesh(new THREE.SphereGeometry(0.066 * p, 10, 8), 配色.副甲材);
-      const 上臂 = new THREE.Mesh(new THREE.CylinderGeometry(0.050 * p, 0.046 * p, 0.115 * p, 10), 浅木材);
-      上臂.position.y = -0.062 * p;
-      上臂.castShadow = true;
-      const 肘球 = new THREE.Mesh(new THREE.SphereGeometry(0.049 * p, 10, 8), 配色.金属件);
-      肘球.position.y = -0.120 * p;
-      肩.add(肩球, 上臂, 肘球);
+      for (const [sx, 肩, 肘, 腕] of [
+        [-1, this.肩左, this.肘左, this.腕左],
+        [1, this.肩右, this.肘右, this.腕右],
+      ] as const) {
+        肩.position.set(sx * 0.255 * p, 0.30 * p, 0);
+        const 肩球 = new THREE.Mesh(new THREE.SphereGeometry(0.066 * p, 10, 8), 配色.副甲材);
+        const 上臂 = new THREE.Mesh(new THREE.CylinderGeometry(0.050 * p, 0.046 * p, 0.115 * p, 10), 浅木材);
+        上臂.position.y = -0.062 * p;
+        上臂.castShadow = true;
+        const 肘球 = new THREE.Mesh(new THREE.SphereGeometry(0.049 * p, 10, 8), 配色.金属件);
+        肘球.position.y = -0.120 * p;
+        肩.add(肩球, 上臂, 肘球);
 
-      肘.position.set(0, -0.120 * p, 0);
-      const 前臂 = new THREE.Mesh(new THREE.CylinderGeometry(0.046 * p, 0.043 * p, 0.085 * p, 10), 浅木材);
-      前臂.position.y = -0.044 * p;
-      前臂.castShadow = true;
-      const 护腕 = new THREE.Mesh(护腕几何, 配色.副甲材);
-      护腕.position.y = -0.058 * p;
-      肘.add(前臂, 护腕);
+        肘.position.set(0, -0.120 * p, 0);
+        const 前臂 = new THREE.Mesh(new THREE.CylinderGeometry(0.046 * p, 0.043 * p, 0.085 * p, 10), 浅木材);
+        前臂.position.y = -0.044 * p;
+        前臂.castShadow = true;
+        const 护腕 = new THREE.Mesh(护腕几何, 配色.副甲材);
+        护腕.position.y = -0.058 * p;
+        肘.add(前臂, 护腕);
 
-      腕.position.set(0, -0.095 * p, 0);
-      const 腕球 = new THREE.Mesh(new THREE.SphereGeometry(0.042 * p, 8, 8), 配色.金属件);
-      const 手掌 = new THREE.Mesh(握拳几, 浅木材);
-      手掌.position.set(0, -0.032 * p, 0.008 * p);
-      const 拇指 = new THREE.Mesh(new THREE.CapsuleGeometry(0.017 * p, 0.032 * p, 4, 6), 浅木材);
-      拇指.position.set(-sx * 0.038 * p, -0.025 * p, 0.032 * p);
-      拇指.rotation.set(0.45, 0, sx * 0.35);
-      腕.add(腕球, 手掌, 拇指);
+        腕.position.set(0, -0.095 * p, 0);
+        const 腕球 = new THREE.Mesh(new THREE.SphereGeometry(0.042 * p, 8, 8), 配色.金属件);
+        const 手掌 = new THREE.Mesh(握拳几, 浅木材);
+        手掌.position.set(0, -0.032 * p, 0.008 * p);
+        const 拇指 = new THREE.Mesh(new THREE.CapsuleGeometry(0.017 * p, 0.032 * p, 4, 6), 浅木材);
+        拇指.position.set(-sx * 0.038 * p, -0.025 * p, 0.032 * p);
+        拇指.rotation.set(0.45, 0, sx * 0.35);
+        腕.add(腕球, 手掌, 拇指);
 
-      肘.add(腕);
-      肩.add(肘);
-      this.上身枢.add(肩);
-    }
+        肘.add(腕);
+        肩.add(肘);
+        this.上身枢.add(肩);
+      }
 
-    // 三段可弯折双腿：髋枢 -> 大腿+膝球 -> 膝枢 -> 护膝+小腿 -> 踝枢 -> 战靴（总长 0.38*p 精准踩平地面）
-    const 靴形 = new THREE.Shape();
-    靴形.moveTo(-0.075 * p, -0.045 * p);
-    靴形.lineTo(0.118 * p, -0.045 * p);
-    靴形.quadraticCurveTo(0.136 * p, -0.008 * p, 0.082 * p, 0.038 * p);
-    靴形.lineTo(-0.064 * p, 0.052 * p);
-    靴形.closePath();
-    const 靴几何 = 居中挤出(靴形, 0.102 * p, 0.015 * p, 0.014 * p, 2);
-    靴几何.rotateY(-Math.PI / 2);
+      // 三段可弯折双腿：髋枢 -> 大腿+膝球 -> 膝枢 -> 护膝+小腿 -> 踝枢 -> 战靴（总长 0.38*p 精准踩平地面）
+      const 靴形 = new THREE.Shape();
+      靴形.moveTo(-0.075 * p, -0.045 * p);
+      靴形.lineTo(0.118 * p, -0.045 * p);
+      靴形.quadraticCurveTo(0.136 * p, -0.008 * p, 0.082 * p, 0.038 * p);
+      靴形.lineTo(-0.064 * p, 0.052 * p);
+      靴形.closePath();
+      const 靴几何 = 居中挤出(靴形, 0.102 * p, 0.015 * p, 0.014 * p, 2);
+      靴几何.rotateY(-Math.PI / 2);
 
-    const 护膝几 = 创建圆角方体几何(0.095 * p, 0.086 * p, 0.048 * p, 0.020 * p, 4, 2);
+      const 护膝几 = 创建圆角方体几何(0.095 * p, 0.086 * p, 0.048 * p, 0.020 * p, 4, 2);
 
-    for (const [sx, 腿, 膝, 踝] of [
-      [-1, this.腿左, this.膝左, this.踝左],
-      [1, this.腿右, this.膝右, this.踝右],
-    ] as const) {
-      腿.position.set(sx * 0.115 * p, 胯高, 0);
-      const 大腿 = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.064 * p, 0.055 * p, 0.145 * p, 10),
-        this.阵营 === 'blue' ? 配色.深衬材 : 配色.副甲材
-      );
-      大腿.position.y = -0.076 * p;
-      大腿.castShadow = true;
-      const 膝球 = new THREE.Mesh(new THREE.SphereGeometry(0.054 * p, 10, 8), 配色.金属件);
-      膝球.position.y = -0.155 * p;
-      腿.add(大腿, 膝球);
+      for (const [sx, 腿, 膝, 踝] of [
+        [-1, this.腿左, this.膝左, this.踝左],
+        [1, this.腿右, this.膝右, this.踝右],
+      ] as const) {
+        腿.position.set(sx * 0.115 * p, 胯高, 0);
+        const 大腿 = new THREE.Mesh(new THREE.CylinderGeometry(0.064 * p, 0.055 * p, 0.145 * p, 10), 配色.副甲材);
+        大腿.position.y = -0.076 * p;
+        大腿.castShadow = true;
+        const 膝球 = new THREE.Mesh(new THREE.SphereGeometry(0.054 * p, 10, 8), 配色.金属件);
+        膝球.position.y = -0.155 * p;
+        腿.add(大腿, 膝球);
 
-      膝.position.set(0, -0.155 * p, 0);
-      const 护膝 = new THREE.Mesh(护膝几, 配色.主甲材);
-      护膝.position.set(0, 0.004 * p, 0.042 * p);
-      const 小腿 = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.052 * p, 0.046 * p, 0.125 * p, 10),
-        this.阵营 === 'blue' ? 配色.深衬材 : 配色.副甲材
-      );
-      小腿.position.y = -0.066 * p;
-      小腿.castShadow = true;
-      const 靴边 = new THREE.Mesh(new THREE.TorusGeometry(0.060 * p, 0.013 * p, 6, 12), 配色.主甲材);
-      靴边.rotation.x = Math.PI / 2;
-      靴边.position.set(0, -0.112 * p, 0.008 * p);
-      膝.add(护膝, 小腿, 靴边);
+        膝.position.set(0, -0.155 * p, 0);
+        const 护膝 = new THREE.Mesh(护膝几, 配色.主甲材);
+        护膝.position.set(0, 0.004 * p, 0.042 * p);
+        const 小腿 = new THREE.Mesh(new THREE.CylinderGeometry(0.052 * p, 0.046 * p, 0.125 * p, 10), 配色.副甲材);
+        小腿.position.y = -0.066 * p;
+        小腿.castShadow = true;
+        const 靴边 = new THREE.Mesh(new THREE.TorusGeometry(0.060 * p, 0.013 * p, 6, 12), 配色.主甲材);
+        靴边.rotation.x = Math.PI / 2;
+        靴边.position.set(0, -0.112 * p, 0.008 * p);
+        膝.add(护膝, 小腿, 靴边);
 
-      踝.position.set(0, -0.135 * p, 0);
-      const 踝球 = new THREE.Mesh(new THREE.SphereGeometry(0.045 * p, 8, 8), 配色.金属件);
-      const 战靴 = new THREE.Mesh(靴几何, this.阵营 === 'blue' ? 配色.副甲材 : 配色.深衬材);
-      战靴.position.set(0, -0.032 * p, 0.016 * p);
-      战靴.castShadow = true;
-      踝.add(踝球, 战靴);
+        踝.position.set(0, -0.135 * p, 0);
+        const 踝球 = new THREE.Mesh(new THREE.SphereGeometry(0.045 * p, 8, 8), 配色.金属件);
+        const 战靴 = new THREE.Mesh(靴几何, 配色.深衬材);
+        战靴.position.set(0, -0.032 * p, 0.016 * p);
+        战靴.castShadow = true;
+        踝.add(踝球, 战靴);
 
-      膝.add(踝);
-      腿.add(膝);
-      this.躯干.add(腿);
+        膝.add(踝);
+        腿.add(膝);
+        this.躯干.add(腿);
+      }
     }
 
     this.搭建兵种装备(k, p, 配色);
@@ -2193,9 +2603,9 @@ export class 蓝高达战士模型 extends 木娃娃侏儒小兵基类 {
     const 飞翼几 = 居中挤出(飞翼形, 0.035 * m, 0.01 * m, 0.01 * m);
 
     const 喷口线 = [
-      new THREE.Vector2(0.05 * m, 0.08 * m),
-      new THREE.Vector2(0.068 * m, 0.02 * m),
       new THREE.Vector2(0.092 * m, -0.08 * m),
+      new THREE.Vector2(0.068 * m, 0.02 * m),
+      new THREE.Vector2(0.05 * m, 0.08 * m),
     ];
     const 喷口几 = new THREE.LatheGeometry(喷口线, 14);
 
@@ -2870,9 +3280,9 @@ export class 蓝射炮飞船模型 extends 木娃娃侏儒小兵基类 {
     翼几.rotateX(-Math.PI / 2);
 
     const 尾喷线 = [
-      new THREE.Vector2(0.08 * k, 0.16 * k),
-      new THREE.Vector2(0.11 * k, 0),
       new THREE.Vector2(0.135 * k, -0.16 * k),
+      new THREE.Vector2(0.11 * k, 0),
+      new THREE.Vector2(0.08 * k, 0.16 * k),
     ];
     const 尾喷几 = new THREE.LatheGeometry(尾喷线, 14);
     尾喷几.rotateX(Math.PI / 2);
@@ -2902,11 +3312,13 @@ export class 蓝射炮飞船模型 extends 木娃娃侏儒小兵基类 {
 
       const 翼炮枢 = new THREE.Group();
       翼炮枢.position.set(sx * 0.72 * k, 0.47 * k, 0.16 * k);
-      const 翼副炮 = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * k, 0.034 * k, 0.34 * k, 10), 配色.主甲材);
+      const 翼副炮 = new THREE.Mesh(new THREE.CylinderGeometry(0.022 * k, 0.034 * k, 0.34 * k, 6), 配色.主甲材);
       翼副炮.rotation.x = Math.PI / 2;
-      const 副炮光 = new THREE.Mesh(new THREE.SphereGeometry(0.030 * k, 8, 8), 配色.光效材);
+      const 炮匣罩 = new THREE.Mesh(创建圆角方体几何(0.066 * k, 0.056 * k, 0.18 * k, 0.010 * k, 2, 1), 配色.副甲材);
+      炮匣罩.position.set(0, 0.004 * k, -0.02 * k);
+      const 副炮光 = new THREE.Mesh(new THREE.OctahedronGeometry(0.030 * k, 0), 配色.光效材);
       副炮光.position.set(0, 0, 0.18 * k);
-      翼炮枢.add(翼副炮, 副炮光);
+      翼炮枢.add(翼副炮, 炮匣罩, 副炮光);
       this.翼炮枢列表.push(翼炮枢);
 
       const 尾喷组 = new THREE.Group();
@@ -3155,65 +3567,95 @@ export class 蓝磁暴兵模型 extends 木娃娃侏儒小兵基类 {
   }
 
   protected 搭建兵种装备(k: number, p: number, 配色: 小兵阵营材质) {
-    // 车削波纹瓷瓶式磁暴发生塔
+    // 棱角磁暴发生塔背包 + 护肩棱甲 + 流线磁暴矛
+    for (const [sx, 肩] of [
+      [-1, this.肩左],
+      [1, this.肩右],
+    ] as const) {
+      const 电肩翼 = new THREE.Mesh(创建圆角方体几何(0.11 * p, 0.055 * p, 0.12 * p, 0.012 * p, 2, 1), 配色.副甲材);
+      电肩翼.position.set(sx * 0.035 * p, 0.025 * p, 0);
+      电肩翼.rotation.z = sx * -0.35;
+      肩.add(电肩翼);
+    }
+
     const 塔线: THREE.Vector2[] = [];
     for (let i = 0; i <= 16; i++) {
       const u = i / 16;
-      const r = (0.14 - u * 0.03 + Math.sin(u * Math.PI * 6) * 0.026) * p;
+      const r = (0.125 - u * 0.028 + Math.sin(u * Math.PI * 6) * 0.024) * p;
       塔线.push(new THREE.Vector2(Math.max(0.02 * p, r), (0.12 + u * 0.36) * p));
     }
-    const 背包塔 = new THREE.Mesh(new THREE.LatheGeometry(塔线, 16), 配色.副甲材);
-    背包塔.position.set(0, 0, -0.26 * p);
-    const 蓝芯柱 = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * p, 0.13 * p, 0.34 * p, 12), 配色.主甲材);
-    蓝芯柱.position.set(0, 0.29 * p, -0.26 * p);
-    this.上身枢.add(蓝芯柱, 背包塔);
+    const 背包塔 = new THREE.Mesh(new THREE.LatheGeometry(塔线, 8), 配色.副甲材);
+    背包塔.position.set(0, 0, -0.22 * p);
+    const 背包甲壳 = new THREE.Mesh(创建圆角方体几何(0.24 * p, 0.32 * p, 0.12 * p, 0.016 * p, 2, 1), 配色.主甲材);
+    背包甲壳.position.set(0, 0.27 * p, -0.18 * p);
+    this.上身枢.add(背包甲壳, 背包塔);
 
     for (const sx of [-1, 1]) {
       const 角曲 = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(sx * 0.08 * p, 0.42 * p, -0.26 * p),
-        new THREE.Vector3(sx * 0.19 * p, 0.48 * p, -0.26 * p),
-        new THREE.Vector3(sx * 0.22 * p, 0.56 * p, -0.26 * p),
+        new THREE.Vector3(sx * 0.08 * p, 0.42 * p, -0.22 * p),
+        new THREE.Vector3(sx * 0.19 * p, 0.48 * p, -0.22 * p),
+        new THREE.Vector3(sx * 0.22 * p, 0.56 * p, -0.22 * p),
       ]);
       const 放电极 = new THREE.Mesh(new THREE.TubeGeometry(角曲, 10, 0.016 * p, 6, false), 配色.金属件);
-      const 极尖球 = new THREE.Mesh(new THREE.SphereGeometry(0.030 * p, 8, 8), 配色.光效材);
-      极尖球.position.set(sx * 0.22 * p, 0.56 * p, -0.26 * p);
+      const 极尖球 = new THREE.Mesh(new THREE.OctahedronGeometry(0.030 * p, 0), 配色.光效材);
+      极尖球.position.set(sx * 0.22 * p, 0.56 * p, -0.22 * p);
       this.上身枢.add(放电极, 极尖球);
     }
 
-    const 电球 = new THREE.Mesh(new THREE.SphereGeometry(0.11 * p, 12, 10), 配色.光效材);
-    电球.position.set(0, 0.55 * p, -0.26 * p);
-    this.电容弧环 = new THREE.Mesh(new THREE.TorusGeometry(0.17 * p, 0.013 * p, 6, 18), 配色.青光晕材);
-    this.电容弧环.position.set(0, 0.55 * p, -0.26 * p);
+    const 电球 = new THREE.Mesh(new THREE.OctahedronGeometry(0.105 * p, 1), 配色.光效材);
+    电球.position.set(0, 0.55 * p, -0.22 * p);
+    this.电容弧环 = new THREE.Mesh(new THREE.TorusGeometry(0.165 * p, 0.013 * p, 6, 18), 配色.青光晕材);
+    this.电容弧环.position.set(0, 0.55 * p, -0.22 * p);
     this.上身枢.add(电球, this.电容弧环);
     this.线圈球 = 电球;
 
-    // 左前臂电容护环 + 腕部蓄能晶
-    const 电容臂环 = new THREE.Mesh(new THREE.TorusGeometry(0.064 * p, 0.014 * p, 6, 14), 配色.主甲材);
-    电容臂环.rotation.x = Math.PI / 2;
-    电容臂环.position.set(0, -0.055 * p, 0);
+    // 左前臂角面电容护板 + 腕部蓄能晶
+    const 电容臂甲 = new THREE.Mesh(创建圆角方体几何(0.068 * p, 0.092 * p, 0.064 * p, 0.012 * p, 2, 1), 配色.主甲材);
+    电容臂甲.position.set(-0.02 * p, -0.052 * p, 0);
     const 腕放晶 = new THREE.Mesh(new THREE.OctahedronGeometry(0.028 * p, 0), 配色.光效材);
     腕放晶.position.set(-0.045 * p, -0.02 * p, 0.02 * p);
-    this.肘左.add(电容臂环);
+    this.肘左.add(电容臂甲);
     this.腕左.add(腕放晶);
 
-    // 磁暴杖挂载在右腕枢（可随手肘与手腕灵活弯曲前指或蓄势回拉）
-    const 杖枢 = new THREE.Group();
-    杖枢.position.set(0, -0.025 * p, 0.02 * p);
-    杖枢.rotation.x = 0.72;
-    const 磁暴杖 = new THREE.Mesh(new THREE.CylinderGeometry(0.022 * p, 0.028 * p, 0.62 * p, 10), 配色.副甲材);
-    磁暴杖.rotation.x = Math.PI / 2;
-    磁暴杖.position.set(0, 0, 0.24 * p);
-    const 叉曲 = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.08 * p, 0, 0.50 * p),
-      new THREE.Vector3(-0.07 * p, 0, 0.39 * p),
-      new THREE.Vector3(0.07 * p, 0, 0.39 * p),
-      new THREE.Vector3(0.08 * p, 0, 0.50 * p),
-    ]);
-    const 杖叉 = new THREE.Mesh(new THREE.TubeGeometry(叉曲, 12, 0.016 * p, 6, false), 配色.主甲材);
-    this.杖头球 = new THREE.Mesh(new THREE.SphereGeometry(0.085 * p, 12, 10), 配色.光效材);
-    this.杖头球.position.set(0, 0, 0.52 * p);
-    杖枢.add(磁暴杖, 杖叉, this.杖头球);
-    this.腕右.add(杖枢);
+    // 磁暴电弧手枪挂载在右腕枢（握把穿过拳心，枪管沿+Z直指前方目标）
+    const 枪枢 = new THREE.Group();
+    枪枢.position.set(0, -0.030 * p, 0.036 * p);
+    枪枢.rotation.x = Math.PI / 2;
+
+    const 握把 = new THREE.Mesh(创建圆角方体几何(0.032 * p, 0.096 * p, 0.044 * p, 0.008 * p, 2, 1), 配色.深衬材);
+    握把.position.set(0, -0.032 * p, -0.020 * p);
+    握把.rotation.x = -0.22;
+
+    const 护弓 = new THREE.Mesh(创建圆角方体几何(0.016 * p, 0.034 * p, 0.048 * p, 0.004 * p, 2, 1), 配色.金属件);
+    护弓.position.set(0, -0.012 * p, 0.024 * p);
+
+    const 枪底架 = new THREE.Mesh(创建圆角方体几何(0.048 * p, 0.038 * p, 0.195 * p, 0.008 * p, 2, 1), 配色.主甲材);
+    枪底架.position.set(0, 0.012 * p, 0.062 * p);
+
+    const 枪套筒 = new THREE.Mesh(创建圆角方体几何(0.044 * p, 0.044 * p, 0.225 * p, 0.009 * p, 2, 1), 配色.副甲材);
+    枪套筒.position.set(0, 0.042 * p, 0.072 * p);
+    枪套筒.castShadow = true;
+
+    const 枪尾瞄 = new THREE.Mesh(创建圆角方体几何(0.022 * p, 0.026 * p, 0.042 * p, 0.005 * p, 2, 1), 配色.主甲材);
+    枪尾瞄.position.set(0, 0.068 * p, -0.022 * p);
+
+    const 电芯窗 = new THREE.Mesh(创建圆角方体几何(0.050 * p, 0.020 * p, 0.105 * p, 0.004 * p, 2, 1), 配色.光效材);
+    电芯窗.position.set(0, 0.042 * p, 0.088 * p);
+
+    for (const sx of [-1, 1]) {
+      const 导轨棱 = new THREE.Mesh(创建圆角方体几何(0.012 * p, 0.026 * p, 0.115 * p, 0.004 * p, 2, 1), 配色.金属件);
+      导轨棱.position.set(sx * 0.022 * p, 0.034 * p, 0.215 * p);
+      枪枢.add(导轨棱);
+    }
+
+    const 枪口箍 = new THREE.Mesh(new THREE.TorusGeometry(0.024 * p, 0.006 * p, 6, 12), 配色.光效材);
+    枪口箍.position.set(0, 0.034 * p, 0.235 * p);
+
+    this.杖头球 = new THREE.Mesh(new THREE.OctahedronGeometry(0.034 * p, 0), 配色.光效材);
+    this.杖头球.position.set(0, 0.034 * p, 0.275 * p);
+
+    枪枢.add(握把, 护弓, 枪底架, 枪套筒, 枪尾瞄, 电芯窗, 枪口箍, this.杖头球);
+    this.腕右.add(枪枢);
 
     const 粒子数 = 40;
     this.粒子器 = new 蓝光粒子发射器(粒子数, 0.078, k);
@@ -3222,7 +3664,7 @@ export class 蓝磁暴兵模型 extends 木娃娃侏儒小兵基类 {
     const 身环锚 = new THREE.Object3D();
     身环锚.position.set(0, 0.24 * p, 0);
     this.杖锚 = new THREE.Object3D();
-    this.杖锚.position.set(0.25 * p, 0.14 * p, 0.55 * p);
+    this.杖锚.position.set(0.26 * p, 0.24 * p, 0.42 * p);
     this.上身枢.add(背电锚, 身环锚, this.杖锚);
 
     for (let i = 0; i < 粒子数; i++) {
@@ -3238,12 +3680,12 @@ export class 蓝磁暴兵模型 extends 木娃娃侏儒小兵基类 {
         });
       } else if (i < 28) {
         this.粒子器.绑定轨道(i, this.杖锚, {
-          半径X: 0.18 * p,
-          半径Z: 0.18 * p,
-          高程: 0.16 * p,
+          半径X: 0.12 * p,
+          半径Z: 0.12 * p,
+          高程: 0.12 * p,
           底偏Y: 0,
           相位: (i - 16) / 12,
-          速度: 1.9,
+          速度: 2.1,
           模式: '环绕脉冲',
         });
       } else {
@@ -3278,35 +3720,42 @@ export class 蓝磁暴兵模型 extends 木娃娃侏儒小兵基类 {
   ) {
     if (this.当前动作 === '死亡') return;
     if (是攻) {
-      // 磁暴兵分节投射：屈膝扭腰右臂后引蓄电 -> 前踏步伸肘甩腕电击
+      // 磁暴兵抬枪精准点射：前踏稳身举枪平瞄 -> 电弧击发上跳后坐 -> 顺滑回位
       const 蓄 = Math.max(0, -攻摆);
-      const 戳 = Math.max(0, 攻摆);
-      目标.身Y += (-0.04 * 蓄 + 0.03 * 攻冲) * k;
-      目标.身Z = (-0.04 * 蓄 + 0.10 * 攻冲) * k;
-      目标.上身X = -0.14 * 蓄 + 0.24 * 戳;
-      目标.上身Y = 0.34 * 蓄 - 0.36 * 戳;
-      目标.右肩X = -0.78 - 0.78 * 蓄 + 0.32 * 戳;
-      目标.右肩Z = 0.24 * 蓄 - 0.10 * 戳;
-      目标.右肘X = -0.82 - 0.48 * 蓄 + 0.62 * 戳;
-      目标.右腕X = -0.32 * 蓄 + 0.44 * 戳;
-      目标.左肩X = -0.85 * 蓄 + 0.42 * 戳;
-      目标.左肩Z = -0.24 * 蓄 - 0.16 * 戳;
-      目标.左肘X = -0.72 * 蓄 - 0.32 * 戳;
-      目标.左腿X = -0.36 * 攻冲 + 0.16 * 蓄;
-      目标.左膝X = 0.18 + 0.52 * 攻冲 + 0.28 * 蓄;
+      const 击 = Math.max(0, 攻摆);
+      目标.身Y += (-0.04 * 蓄 + 0.02 * 攻冲) * k;
+      目标.身Z = (-0.03 * 蓄 - 0.05 * 攻冲) * k;
+      目标.上身X = 0.06 * 蓄 - 0.12 * 击;
+      目标.上身Y = -0.18 - 0.12 * 蓄 + 0.06 * 击;
+      目标.右肩X = -1.26 - 0.18 * 蓄 + 0.16 * 击;
+      目标.右肩Y = 0.14;
+      目标.右肩Z = 0.06;
+      目标.右肘X = -0.26 + 0.10 * 蓄 - 0.14 * 击;
+      目标.右腕X = -0.05 - 0.28 * 击;
+      目标.左肩X = -0.58 - 0.20 * 蓄 + 0.12 * 击;
+      目标.左肩Z = -0.18;
+      目标.左肘X = -0.82 - 0.18 * 蓄;
+      目标.左腿X = -0.34 * 攻冲 - 0.18 * 蓄;
+      目标.左膝X = 0.20 + 0.42 * 攻冲 + 0.22 * 蓄;
       目标.左踝X = -(目标.身旋X + 目标.左腿X + 目标.左膝X);
-      目标.右腿X = 0.34 * 攻冲 - 0.14 * 蓄;
-      目标.右膝X = 0.16 + 0.24 * 攻冲 + 0.28 * 蓄;
+      目标.右腿X = 0.28 * 攻冲 + 0.12 * 蓄;
+      目标.右膝X = 0.18 + 0.22 * 攻冲 + 0.22 * 蓄;
       目标.右踝X = -(目标.身旋X + 目标.右腿X + 目标.右膝X);
     } else if (走) {
-      目标.右肩X = -0.22 + 余步 * 0.40;
-      目标.右肘X = -0.68 - Math.max(0, -余步) * 0.24;
-      目标.右腕X = 0.20;
+      // 跑动戒备持枪：右手端枪前指微晃，左臂摆动平衡
+      目标.上身Y = -0.12;
+      目标.右肩X = -0.62 + 余步 * 0.22;
+      目标.右肩Y = 0.10;
+      目标.右肘X = -0.78 - Math.max(0, -余步) * 0.14;
+      目标.右腕X = -0.08;
     } else {
-      目标.右肩X = -0.26;
-      目标.右肘X = -0.72;
-      目标.右腕X = 0.22;
-      目标.左肘X = -0.42;
+      // 待机戒备持枪
+      目标.上身Y = -0.10;
+      目标.右肩X = -0.46;
+      目标.右肩Y = 0.08;
+      目标.右肘X = -0.76;
+      目标.右腕X = -0.06;
+      目标.左肘X = -0.48;
       目标.左膝X = 0.14;
       目标.左踝X = -0.14;
       目标.右膝X = 0.14;
@@ -3334,8 +3783,8 @@ export class 蓝磁暴兵模型 extends 木娃娃侏儒小兵基类 {
     }
     if (this.杖头球) {
       const s = 亡
-        ? 0.90 - 0.30 * 亡.倒
-        : 0.90 + Math.abs(Math.cos(t * 11.0)) * 0.24 + (是攻 ? 0.24 * 攻冲 : 0);
+        ? 0.80 - 0.35 * 亡.倒
+        : 0.90 + Math.abs(Math.cos(t * 12.0)) * 0.26 + (是攻 ? 0.65 * 攻冲 : 0);
       this.杖头球.scale.setScalar(s);
       if (this.杖锚) {
         this.上身枢.updateMatrixWorld(true);
@@ -3366,38 +3815,47 @@ export class 蓝光剑卫士模型 extends 木娃娃侏儒小兵基类 {
   }
 
   protected 搭建兵种装备(k: number, p: number, 配色: 小兵阵营材质) {
+    // 锋利翼展肩甲 + 双翼推进背鳍 + 左臂流线光刃臂盾
+    const 剑肩形 = new THREE.Shape();
+    剑肩形.moveTo(-0.04 * p, -0.02 * p);
+    剑肩形.lineTo(0.14 * p, 0.02 * p);
+    剑肩形.lineTo(0.18 * p, 0.11 * p);
+    剑肩形.lineTo(0.06 * p, 0.13 * p);
+    剑肩形.lineTo(-0.03 * p, 0.08 * p);
+    剑肩形.closePath();
+    const 剑肩几 = 居中挤出(剑肩形, 0.14 * p, 0.012 * p, 0.010 * p, 1);
+
     for (const [sx, 肩] of [
       [-1, this.肩左],
       [1, this.肩右],
     ] as const) {
-      const 护肩 = new THREE.Mesh(
-        new THREE.SphereGeometry(0.135 * p, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-        配色.副甲材
-      );
-      护肩.position.set(sx * 0.03 * p, 0.01 * p, 0);
-      护肩.rotation.z = sx * -0.45;
-      const 肩边环 = new THREE.Mesh(new THREE.TorusGeometry(0.132 * p, 0.018 * p, 6, 14), 配色.主甲材);
-      肩边环.rotation.x = Math.PI / 2;
-      肩边环.rotation.y = sx * -0.45;
-      肩边环.position.set(sx * 0.03 * p, 0.01 * p, 0);
-      肩.add(护肩, 肩边环);
+      const 护肩 = new THREE.Mesh(剑肩几, 配色.副甲材);
+      if (sx < 0) 护肩.scale.x = -1;
+      护肩.position.set(sx * 0.01 * p, -0.01 * p, 0);
+      const 肩蓝刃 = new THREE.Mesh(剑肩几, 配色.主甲材);
+      肩蓝刃.scale.set(sx * 0.72, 0.45, 1.12);
+      肩蓝刃.position.set(sx * 0.02 * p, 0.055 * p, 0);
+      肩.add(护肩, 肩蓝刃);
+
+      const 背鳍 = new THREE.Mesh(剑肩几, 配色.主甲材);
+      背鳍.scale.set(sx * 0.95, 1.15, 0.30);
+      背鳍.rotation.y = sx * -0.45;
+      背鳍.position.set(sx * 0.10 * p, 0.30 * p, -0.14 * p);
+      this.上身枢.add(背鳍);
     }
 
-    // 轻装流线前臂护环（无护盾，双手轻灵协调挥剑）
-    const 左臂护环 = new THREE.Mesh(new THREE.TorusGeometry(0.068 * p, 0.016 * p, 6, 14), 配色.主甲材);
-    左臂护环.rotation.x = Math.PI / 2;
-    左臂护环.position.set(0, -0.055 * p, 0);
-    const 左肘甲 = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.062 * p, 0.052 * p, 0.10 * p, 10),
-      配色.副甲材
-    );
-    左肘甲.position.set(0, -0.06 * p, 0);
-    this.肘左.add(左臂护环, 左肘甲);
+    // 轻装流线光刃臂盾（替代圆柱肘套）
+    const 臂盾 = new THREE.Mesh(创建弧面盾牌几何(0.13 * p, 0.24 * p, 0.024 * p, 0.022 * p), 配色.副甲材);
+    臂盾.rotation.y = -Math.PI / 2;
+    臂盾.position.set(-0.058 * p, -0.052 * p, 0.01 * p);
+    const 臂盾刃边 = new THREE.Mesh(创建弧面盾牌几何(0.16 * p, 0.28 * p, 0.010 * p, 0.025 * p), 配色.光效材);
+    臂盾刃边.rotation.y = -Math.PI / 2;
+    臂盾刃边.position.set(-0.068 * p, -0.052 * p, 0.01 * p);
+    this.肘左.add(臂盾, 臂盾刃边);
 
-    const 右臂护环 = new THREE.Mesh(new THREE.TorusGeometry(0.068 * p, 0.016 * p, 6, 14), 配色.主甲材);
-    右臂护环.rotation.x = Math.PI / 2;
-    右臂护环.position.set(0, -0.055 * p, 0);
-    this.肘右.add(右臂护环);
+    const 右臂护棱 = new THREE.Mesh(创建圆角方体几何(0.055 * p, 0.088 * p, 0.055 * p, 0.010 * p, 2, 1), 配色.主甲材);
+    右臂护棱.position.set(0.015 * p, -0.052 * p, 0);
+    this.肘右.add(右臂护棱);
 
     // 右手腕枢直接挂载高能光剑（充分享受三段手臂屈伸与甩腕刀光）
     const { 组: 光剑, 光鞘 } = 构建光剑组件(p, 配色, 1.0);
@@ -4450,6 +4908,81 @@ export class 红狙击弩车模型 extends 木娃娃侏儒小兵基类 {
     const 后支架 = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * b, 0.078 * b, 0.30 * b, 8), 配色.深衬材);
     后支架.position.set(0, 0.50 * b, -0.22 * b);
     this.骑乘枢.add(前支架, 后支架);
+
+    // 炮手下半身旋转座台（紧贴车盘后端承托小人腰胯，含旋转齿盘、装甲座碗、靠背、侧护甲与踏脚架）
+    const 座台组 = new THREE.Group();
+    座台组.position.set(0, 0.34 * b, -0.46 * b);
+
+    const 座台底座 = new THREE.Mesh(new THREE.CylinderGeometry(0.185 * b, 0.235 * b, 0.065 * b, 8), 配色.深衬材);
+    座台底座.position.y = 0.025 * b;
+    座台底座.castShadow = true;
+
+    const 转台钢环 = new THREE.Mesh(new THREE.CylinderGeometry(0.196 * b, 0.196 * b, 0.026 * b, 14), 配色.金属件);
+    转台钢环.position.y = 0.064 * b;
+
+    const 转台红箍 = new THREE.Mesh(new THREE.TorusGeometry(0.192 * b, 0.014 * b, 8, 16), 配色.主甲材);
+    转台红箍.rotation.x = Math.PI / 2;
+    转台红箍.position.y = 0.072 * b;
+
+    const 托碗线 = [
+      new THREE.Vector2(0.09 * b, 0.065 * b),
+      new THREE.Vector2(0.165 * b, 0.072 * b),
+      new THREE.Vector2(0.188 * b, 0.105 * b),
+      new THREE.Vector2(0.172 * b, 0.132 * b),
+      new THREE.Vector2(0.125 * b, 0.122 * b),
+    ];
+    const 座台托碗 = new THREE.Mesh(new THREE.LatheGeometry(托碗线, 14), 配色.副甲材);
+    座台托碗.castShadow = true;
+
+    const 靠背护板 = new THREE.Mesh(创建弧面盾牌几何(0.27 * b, 0.155 * b, 0.026 * b, 0.032 * b), 配色.深衬材);
+    靠背护板.rotation.y = Math.PI;
+    靠背护板.rotation.x = 0.16;
+    靠背护板.position.set(0, 0.145 * b, -0.178 * b);
+
+    const 靠背红脊 = new THREE.Mesh(创建弧面盾牌几何(0.17 * b, 0.105 * b, 0.028 * b, 0.026 * b), 配色.主甲材);
+    靠背红脊.rotation.y = Math.PI;
+    靠背红脊.rotation.x = 0.16;
+    靠背红脊.position.set(0, 0.148 * b, -0.192 * b);
+
+    座台组.add(座台底座, 转台钢环, 转台红箍, 座台托碗, 靠背护板, 靠背红脊);
+
+    for (const sx of [-1, 1]) {
+      const 侧护翼 = new THREE.Mesh(创建弧面盾牌几何(0.18 * b, 0.14 * b, 0.024 * b, 0.022 * b), 配色.主甲材);
+      侧护翼.rotation.y = sx * (Math.PI * 0.5 - 0.12);
+      侧护翼.position.set(sx * 0.186 * b, 0.135 * b, 0.01 * b);
+
+      const 踏架杆 = new THREE.Mesh(new THREE.CylinderGeometry(0.018 * b, 0.020 * b, 0.15 * b, 8), 配色.金属件);
+      踏架杆.rotation.x = Math.PI * 0.42;
+      踏架杆.position.set(sx * 0.155 * b, 0.042 * b, 0.155 * b);
+
+      const 脚踏板 = new THREE.Mesh(创建圆角方体几何(0.095 * b, 0.024 * b, 0.085 * b, 0.008 * b, 2, 1), 配色.深衬材);
+      脚踏板.rotation.x = -0.22;
+      脚踏板.position.set(sx * 0.165 * b, 0.048 * b, 0.215 * b);
+
+      座台组.add(侧护翼, 踏架杆, 脚踏板);
+    }
+    this.骑乘枢.add(座台组);
+
+    // 炮手自身下身胯座与护腿甲片（随上身俯仰与倒地，严密嵌入座台托碗）
+    const 胯座线 = [
+      new THREE.Vector2(0.095 * p, -0.105 * p),
+      new THREE.Vector2(0.162 * p, -0.072 * p),
+      new THREE.Vector2(0.195 * p, -0.025 * p),
+      new THREE.Vector2(0.192 * p, 0.025 * p),
+    ];
+    const 下身胯座 = new THREE.Mesh(new THREE.LatheGeometry(胯座线, 14), 配色.深衬材);
+    下身胯座.castShadow = true;
+    const 前裆红甲 = new THREE.Mesh(创建弧面盾牌几何(0.13 * p, 0.12 * p, 0.024 * p, 0.018 * p), 配色.主甲材);
+    前裆红甲.position.set(0, -0.015 * p, 0.175 * p);
+    前裆红甲.rotation.x = -0.18;
+    this.上身枢.add(下身胯座, 前裆红甲);
+    for (const sx of [-1, 1]) {
+      const 坐姿护腿 = new THREE.Mesh(创建圆角方体几何(0.082 * p, 0.072 * p, 0.135 * p, 0.018 * p, 3, 2), 配色.副甲材);
+      坐姿护腿.position.set(sx * 0.118 * p, -0.042 * p, 0.092 * p);
+      坐姿护腿.rotation.y = sx * 0.24;
+      坐姿护腿.rotation.x = 0.22;
+      this.上身枢.add(坐姿护腿);
+    }
 
     for (const sx of [-1, 1]) {
       const 扭力散组 = new THREE.Group();

@@ -18,6 +18,7 @@ import {
   暴走骷髅模型,
   椰子保龄球模型,
   纸札弟模型,
+  小花鞋模型,
   心狠手辣喵模型,
   巨锹神模型,
   史太郎模型,
@@ -53,6 +54,10 @@ import {
   蓝方防御塔模型,
   红方主水晶模型,
   红方防御塔模型,
+  外卖站模型,
+  便利店模型,
+  金针菇模型,
+  自热火锅模型,
 } from '../core/baseEntities.ts';
 import { 绘画角色模型, 当前涂鸦 } from '../core/drawnCharacter.ts';
 import { 装载涂鸦 } from '../core/doodleStore.ts';
@@ -1601,8 +1606,13 @@ export const CHAR_DEFINITIONS = [
     // ---------- 商店 NPC 与建筑（不可选用） ----------
     { id: 'npc_hamster_shopkeeper', name: '仓鼠商人', body: 0xf59e0b, accent: 0x0f766e, glow: 0xfacc15, rim: 0x78350f, tagY: 1.15, npcRole: 'npc', npcTier: 2, createModel: () => new 仓鼠商人模型() },
     { id: 'npc_mushroom_librarian', name: '蘑菇老登', body: 0x4338ca, accent: 0xfef3c7, glow: 0x38bdf8, rim: 0x1e293b, tagY: 2.25, npcRole: 'npc', npcTier: 2, createModel: () => new 蘑菇老登模型() },
+    { id: 'npc_xiaohuaxie', name: '小花鞋', body: 0xec4899, accent: 0xfdf4f6, glow: 0xf472b6, rim: 0x18181b, tagY: 2.65, npcRole: 'npc', npcTier: 2, createModel: () => new 小花鞋模型() },
+    { id: 'npc_enoki', name: '金针菇', body: 0xfef3c7, accent: 0x73481f, glow: 0xfde68a, rim: 0x5b3716, tagY: 4.15, npcRole: 'npc', npcTier: 2, createModel: () => new 金针菇模型() },
+    { id: 'npc_self_hotpot', name: '自热火锅', body: 0x18181b, accent: 0xdc2626, glow: 0xf97316, rim: 0x7f1d1d, tagY: 1.65, npcRole: 'npc', npcTier: 2, createModel: () => new 自热火锅模型() },
     { id: 'npc_canteen_shop', name: '小卖部', body: 0xb45309, accent: 0xdc2626, glow: 0xf59e0b, rim: 0x451a03, tagY: 3.65, npcRole: 'npc', npcTier: 3, createModel: () => new 小卖部模型() },
     { id: 'npc_library_shop', name: '图书馆', body: 0x1e3a8a, accent: 0xfacc15, glow: 0x06b6d4, rim: 0x475569, tagY: 4.05, npcRole: 'npc', npcTier: 3, createModel: () => new 图书馆模型() },
+    { id: 'npc_delivery_station', name: '外卖站', body: 0xfacc15, accent: 0x0ea5e9, glow: 0xf97316, rim: 0x1e293b, tagY: 3.75, npcRole: 'npc', npcTier: 3, createModel: () => new 外卖站模型() },
+    { id: 'npc_convenience_store', name: '便利店', body: 0xf8fafc, accent: 0x16a34a, glow: 0xf97316, rim: 0x0284c7, tagY: 3.80, npcRole: 'npc', npcTier: 3, createModel: () => new 便利店模型() },
     // ---------- MOBA 蓝红方主水晶与防御塔（不可选用） ----------
     { id: 'npc_blue_nexus', name: '蓝方主水晶', body: 0x1d4ed8, accent: 0xf1f5f9, glow: 0x38bdf8, rim: 0x1e293b, tagY: 4.35, npcRole: 'structure_blue', npcTier: 5, createModel: () => new 蓝方主水晶模型() },
     { id: 'npc_blue_tower', name: '蓝方防御塔', body: 0x2563eb, accent: 0xf1f5f9, glow: 0x38bdf8, rim: 0x1e293b, tagY: 4.60, npcRole: 'structure_blue', npcTier: 4, createModel: () => new 蓝方防御塔模型() },
@@ -1612,9 +1622,9 @@ export const CHAR_DEFINITIONS = [
     ...npc,
     wackyType: npc.id,
     // 野怪 / 小兵 / 商店 NPC 都是赛车尺度（实测 0.9~3.9 米），可以当彩蛋角色开；
-    // 建筑（水晶、防御塔、小卖部、图书馆）底面积 3~4.8 米，塞进赛道会卡墙，
-    // 只在编辑器里陈列，不进选角色列表。
-    selectable: !['npc_canteen_shop', 'npc_library_shop', 'npc_blue_nexus', 'npc_blue_tower', 'npc_red_nexus', 'npc_red_tower'].includes(npc.id),
+    // 建筑（水晶、防御塔、小卖部、图书馆、外卖站、便利店）底面积 3~4.8 米，
+    // 塞进赛道会卡墙，只在编辑器里陈列，不进选角色列表。
+    selectable: !['npc_canteen_shop', 'npc_library_shop', 'npc_blue_nexus', 'npc_blue_tower', 'npc_red_nexus', 'npc_red_tower', 'npc_delivery_station', 'npc_convenience_store'].includes(npc.id),
     ribbonColor:
       npc.npcRole === 'minion_blue' || npc.npcRole === 'structure_blue'
         ? [0.22, 0.56, 1.0]

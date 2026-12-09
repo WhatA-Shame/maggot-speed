@@ -22,43 +22,50 @@ function 获取大葱纹理(): THREE.CanvasTexture {
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
-  // y=0 对应模型前端(+Z 葱白根头)，y=512 对应后端(-Z 葱绿叶鞘)
+  // y=0 对应模型前端(+Z/底端 葱白根头)，y=512 对应顶端(葱绿叶鞘)
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#e6e0c2');
-  grad.addColorStop(0.08, '#fcfdf4');
-  grad.addColorStop(0.36, '#f4f9e2');
-  grad.addColorStop(0.58, '#c7e99f');
-  grad.addColorStop(0.78, '#58bd4e');
+  grad.addColorStop(0.0, '#f3f1dc');
+  grad.addColorStop(0.10, '#fcfef7');
+  grad.addColorStop(0.40, '#f4fae4');
+  grad.addColorStop(0.60, '#c2ea96');
+  grad.addColorStop(0.80, '#54bd4b');
   grad.addColorStop(1.0, '#2f9638');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
-  // 纵向鲜脆植物维管束纤维线
+  // 纵向鲜脆植物维管束纤维纹与水润高光条
   for (let x = 0; x < 512; x += 6) {
-    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(20,90,30,0.08)';
+    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(24,105,36,0.075)';
     ctx.fillRect(x, 0, 2, 512);
   }
-  // 葱白转葱青处斜交包覆的薄皮叶鞘边缘纹
-  ctx.strokeStyle = 'rgba(255,255,240,0.45)';
-  ctx.lineWidth = 3;
+  // 葱白转葱青处斜交包覆的薄皮叶鞘边缘纹（层次感更自然）
   for (let i = 0; i < 4; i++) {
-    const y0 = 230 + i * 52;
+    const y0 = 232 + i * 54;
+    ctx.strokeStyle = 'rgba(255,255,244,0.52)';
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(0, y0);
-    ctx.bezierCurveTo(170, y0 - 24, 340, y0 + 24, 512, y0);
+    ctx.bezierCurveTo(170, y0 - 26, 340, y0 + 26, 512, y0);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(34, 120, 42, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, y0 + 4);
+    ctx.bezierCurveTo(170, y0 - 22, 340, y0 + 30, 512, y0 + 4);
     ctx.stroke();
   }
-  // 葱头前端自然带一点土星点子与水珠反光
-  ctx.fillStyle = 'rgba(115, 86, 48, 0.32)';
-  for (let i = 0; i < 45; i++) {
+  // 葱根底端保留轻微温润米黄角质圈与晶莹水珠点缀（干净不脏）
+  ctx.fillStyle = 'rgba(225, 206, 155, 0.25)';
+  for (let i = 0; i < 28; i++) {
     ctx.beginPath();
-    ctx.arc(Math.random() * 512, Math.random() * 44, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
+    ctx.arc((i * 73) % 512, 8 + ((i * 19) % 26), 2 + (i % 3), 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
-  for (let i = 0; i < 24; i++) {
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let i = 0; i < 22; i++) {
     ctx.beginPath();
-    ctx.arc(Math.random() * 512, 120 + Math.random() * 360, 2 + Math.random() * 3, 0, Math.PI * 2);
+    ctx.arc((i * 89 + 24) % 512, 130 + ((i * 53) % 340), 2 + (i % 2.5), 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -77,13 +84,13 @@ function 获取葱叶纹理(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   // 底端 y=256 (uv.y=0) 严格衔接大葱顶部 #2f9638，向上渐变成浓翠鲜嫩葱绿
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#4bc24e');
-  grad.addColorStop(0.45, '#24832d');
+  grad.addColorStop(0, '#58cf54');
+  grad.addColorStop(0.45, '#288f31');
   grad.addColorStop(1, '#2f9638');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
   for (let x = 0; x < 256; x += 8) {
-    ctx.fillStyle = x % 16 === 0 ? 'rgba(180,255,160,0.14)' : 'rgba(10,45,15,0.14)';
+    ctx.fillStyle = x % 16 === 0 ? 'rgba(195,255,170,0.18)' : 'rgba(12,52,18,0.12)';
     ctx.fillRect(x, 0, 2.5, 256);
   }
   缓存葱叶纹理 = new THREE.CanvasTexture(canvas);
@@ -98,23 +105,31 @@ function 获取砂纸纹理(): THREE.CanvasTexture {
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#1e2024';
+  ctx.fillStyle = '#1b1d22';
   ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1800; i++) {
-    ctx.fillStyle = Math.random() > 0.5 ? '#35383f' : '#101114';
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#32363e' : '#101216';
+    ctx.fillRect((i * 73) % 256, (i * 139) % 256, 2, 2);
   }
-  // 砂纸上的粉笔手绘粗箭头
+  // 砂纸上的粉笔手绘粗箭头与侧边防滑条
   ctx.strokeStyle = '#ffd54f';
   ctx.lineWidth = 10;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(128, 210);
-  ctx.lineTo(128, 46);
+  ctx.moveTo(128, 206);
+  ctx.lineTo(128, 48);
   ctx.moveTo(86, 92);
-  ctx.lineTo(128, 46);
+  ctx.lineTo(128, 48);
   ctx.lineTo(170, 92);
   ctx.stroke();
+
+  ctx.strokeStyle = '#4ade80';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(30, 128);
+  ctx.lineTo(226, 128);
+  ctx.stroke();
+
   缓存砂纸纹理 = new THREE.CanvasTexture(canvas);
   缓存砂纸纹理.colorSpace = THREE.SRGBColorSpace;
   return 缓存砂纸纹理;
@@ -129,17 +144,90 @@ function 获取菜牌纹理(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#ffe135';
   ctx.fillRect(0, 0, 256, 128);
+  ctx.fillStyle = '#fff59d';
+  ctx.fillRect(14, 14, 228, 100);
   ctx.strokeStyle = '#d32f2f';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, 240, 112);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 236, 108);
   ctx.fillStyle = '#c62828';
-  ctx.font = 'bold 54px sans-serif';
+  ctx.font = 'bold 50px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('鲜葱特价', 128, 66);
+  ctx.fillText('鲜葱特价', 134, 66);
   缓存菜牌纹理 = new THREE.CanvasTexture(canvas);
   缓存菜牌纹理.colorSpace = THREE.SRGBColorSpace;
   return 缓存菜牌纹理;
+}
+
+function 创建圆角块(宽: number, 高: number, 深: number, 圆角: number, 斜 = 0.012): THREE.ExtrudeGeometry {
+  const hw = 宽 * 0.5 - 斜;
+  const hh = 高 * 0.5 - 斜;
+  const r = Math.min(圆角, hw * 0.9, hh * 0.9);
+  const s = new THREE.Shape();
+  s.moveTo(-hw + r, -hh);
+  s.lineTo(hw - r, -hh);
+  s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  s.lineTo(hw, hh - r);
+  s.quadraticCurveTo(hw, hh, hw - r, hh);
+  s.lineTo(-hw + r, hh);
+  s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  s.lineTo(-hw, -hh + r);
+  s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+  const 内深 = Math.max(0.002, 深 - 斜 * 2);
+  const 几 = new THREE.ExtrudeGeometry(s, {
+    depth: 内深,
+    bevelEnabled: true,
+    bevelThickness: 斜,
+    bevelSize: 斜,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
+  几.translate(0, 0, -内深 * 0.5);
+  几.computeVertexNormals();
+  return 几;
+}
+
+function 创建弧形葱叶段几何(
+  底半径: number,
+  顶半径: number,
+  长: number,
+  微弧弯 = 0.024,
+  闭合尖端 = false
+): THREE.LatheGeometry {
+  const 点表: THREE.Vector2[] = [];
+  const 分段 = 12;
+  if (!闭合尖端) {
+    点表.push(new THREE.Vector2(底半径 * 0.4, 0));
+  } else {
+    点表.push(new THREE.Vector2(底半径 * 0.4, 0));
+  }
+  for (let i = 0; i <= 分段; i++) {
+    const s = i / 分段;
+    const y = s * 长;
+    let r = 底半径 + (顶半径 - 底半径) * s;
+    if (闭合尖端 && s > 0.72) {
+      const kTip = (s - 0.72) / 0.28;
+      r *= Math.max(0.001, Math.cos(kTip * Math.PI * 0.5));
+    } else if (!闭合尖端) {
+      r += Math.sin(s * Math.PI) * 底半径 * 0.05;
+    }
+    点表.push(new THREE.Vector2(Math.max(0.001, r), y));
+  }
+  if (闭合尖端) {
+    点表.push(new THREE.Vector2(0, 长));
+  }
+  const 几 = new THREE.LatheGeometry(点表, 14);
+  if (微弧弯 !== 0) {
+    const pos = 几.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const s = Math.max(0, Math.min(1, y / Math.max(1e-5, 长)));
+      pos.setZ(i, pos.getZ(i) + s * s * 微弧弯);
+    }
+    pos.needsUpdate = true;
+  }
+  几.computeVertexNormals();
+  return 几;
 }
 
 export class 葱仔仔模型 extends 基类模型 {
@@ -240,25 +328,25 @@ export class 葱仔仔模型 extends 基类模型 {
     const 鞋底白 = 粗糙着色(0xf8fafc);
 
     // -----------------------------------------
-    // 1. 真正立体的翘头漂移滑板（弯翘枫木板面 + 黑砂纸防滑垫 + 双金属转向桥 + 四颗滚轮）
+    // 1. 真正立体的翘头漂移滑板（圆润倒角枫木板面 + 彩绘底板 + 铝合金T字转向桥 + 倒角聚氨酯滑板轮）
     // -----------------------------------------
     const 轮半 = 0.135;
     const 桥中心Y = 轮半;
     const 板底Y = 0.245;
 
-    // 弯翘一体板面几何（中段平踏板 + 前后翘头翘尾）
-    const 板几何 = new THREE.BoxGeometry(0.76, 0.044, 2.08, 4, 1, 24);
+    // 弯翘一体圆润板面几何（中段平踏板 + 前后翘头翘尾 + 边缘圆角倒棱）
+    const 板几何 = new THREE.BoxGeometry(0.76, 0.046, 2.08, 8, 2, 26);
     const 板pos = 板几何.attributes.position;
     for (let i = 0; i < 板pos.count; i++) {
       const x = 板pos.getX(i);
       const y = 板pos.getY(i);
       const z = 板pos.getZ(i);
       const az = Math.abs(z);
-      // 滑板两端缩圆翘起
       const 宽缩 = az > 0.68 ? Math.sqrt(Math.max(0.06, 1.0 - Math.pow((az - 0.68) / 0.37, 2))) : 1.0;
       const 翘起Y = az > 0.54 ? Math.pow((az - 0.54) / 0.50, 1.45) * 0.185 : 0;
-      const 脚窝弧 = Math.pow(Math.abs(x) / 0.38, 2) * 0.014;
-      板pos.setXYZ(i, x * 宽缩, y + 翘起Y + 脚窝弧, z);
+      const 脚窝弧 = Math.pow(Math.abs(x) / 0.38, 2) * 0.015;
+      const 边倒圆 = Math.abs(x) > 0.32 ? 0.72 : 1.0;
+      板pos.setXYZ(i, x * 宽缩, y * 边倒圆 + 翘起Y + 脚窝弧, z);
     }
     板几何.computeVertexNormals();
     const 木板底 = new THREE.Mesh(板几何, 枫木板材);
@@ -267,8 +355,8 @@ export class 葱仔仔模型 extends 基类模型 {
     木板底.receiveShadow = true;
     this.滑板组.add(木板底);
 
-    // 贴合在木板顶面的防滑黑砂纸（带手绘黄色前进箭头）
-    const 砂纸几 = new THREE.BoxGeometry(0.71, 0.012, 1.98, 4, 1, 24);
+    // 贴合在木板顶面的防滑黑砂纸（带手绘箭头与防滑条）
+    const 砂纸几 = new THREE.BoxGeometry(0.70, 0.012, 1.98, 6, 1, 26);
     const 砂pos = 砂纸几.attributes.position;
     for (let i = 0; i < 砂pos.count; i++) {
       const x = 砂pos.getX(i);
@@ -277,44 +365,75 @@ export class 葱仔仔模型 extends 基类模型 {
       const az = Math.abs(z);
       const 宽缩 = az > 0.66 ? Math.sqrt(Math.max(0.06, 1.0 - Math.pow((az - 0.66) / 0.34, 2))) : 1.0;
       const 翘起Y = az > 0.54 ? Math.pow((az - 0.54) / 0.50, 1.45) * 0.185 : 0;
-      const 脚窝弧 = Math.pow(Math.abs(x) / 0.355, 2) * 0.014;
+      const 脚窝弧 = Math.pow(Math.abs(x) / 0.35, 2) * 0.015;
       砂pos.setXYZ(i, x * 宽缩, y + 翘起Y + 脚窝弧, z);
     }
     砂纸几.computeVertexNormals();
     const 砂纸盖 = new THREE.Mesh(砂纸几, 黑砂纸材);
-    砂纸盖.position.y = 板底Y + 0.024;
+    砂纸盖.position.y = 板底Y + 0.025;
     砂纸盖.receiveShadow = true;
     this.滑板组.add(砂纸盖);
 
-    // 板底绿色荧光条纹与底面特价菜标
-    const 底彩纹 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.012, 1.12), 板底彩条);
+    // 砂纸上的 8 颗银色桥钉帽
+    const 桥钉几 = new THREE.CylinderGeometry(0.012, 0.012, 0.008, 6);
+    for (const tz of [-0.58, -0.46, 0.46, 0.58]) {
+      for (const tx of [-0.075, 0.075]) {
+        const 钉 = new THREE.Mesh(桥钉几, 轮毂银);
+        钉.position.set(tx, 板底Y + 0.032, tz);
+        this.滑板组.add(钉);
+      }
+    }
+
+    // 板底绿色圆角彩绘主条纹
+    const 底彩纹 = new THREE.Mesh(创建圆角块(0.28, 0.016, 1.18, 0.06, 0.005), 板底彩条);
     底彩纹.position.set(0, 板底Y - 0.022, 0);
     this.滑板组.add(底彩纹);
 
-    // 前后转向金属桥与 4 颗实心滑板轮
+    // 倒角聚氨酯滑板轮几何（带侧边圆弧与轴承凹槽）
+    const 滑板轮轮廓: THREE.Vector2[] = [
+      new THREE.Vector2(0.045, -0.056),
+      new THREE.Vector2(轮半 * 0.84, -0.056),
+      new THREE.Vector2(轮半, -0.036),
+      new THREE.Vector2(轮半, 0.036),
+      new THREE.Vector2(轮半 * 0.84, 0.056),
+      new THREE.Vector2(0.045, 0.056),
+    ];
+    const 滑板轮几 = new THREE.LatheGeometry(滑板轮轮廓, 18);
+    滑板轮几.rotateZ(Math.PI / 2);
+    滑板轮几.computeVertexNormals();
+
+    // 前后转向金属桥与 4 颗倒角滑板轮
     this.滚轮列表 = [];
     this.漂移触点组 = [];
+    const 底座板几 = 创建圆角块(0.22, 0.026, 0.24, 0.03, 0.006);
     const 建滑板桥与轮 = (z轴: number, 是前桥: boolean) => {
       const 桥枢 = new THREE.Group();
       桥枢.position.set(0, 桥中心Y, z轴);
       this.滑板组.add(桥枢);
 
-      const 底座 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.032, 0.24), 铝桥材);
-      底座.position.y = 0.095;
-      const 减震柱 = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.056, 0.095, 8), 红胶带材);
-      减震柱.position.y = 0.045;
-      const 轮轴杆 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.80, 8), 铝桥材);
+      const 底座 = new THREE.Mesh(底座板几, 铝桥材);
+      底座.position.y = 0.098;
+      const 主销柱 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.115, 8), 轮毂银);
+      主销柱.position.set(0, 0.048, 是前桥 ? -0.012 : 0.012);
+      主销柱.rotation.x = 是前桥 ? 0.25 : -0.25;
+      const 减震垫 = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.054, 0.068, 10), 红胶带材);
+      减震垫.position.set(0, 0.052, 是前桥 ? -0.010 : 0.010);
+      const 桥翼 = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.34, 10), 铝桥材);
+      桥翼.rotation.z = Math.PI / 2;
+      const 轮轴杆 = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.86, 10), 铝桥材);
       轮轴杆.rotation.z = Math.PI / 2;
-      桥枢.add(底座, 减震柱, 轮轴杆);
+      桥枢.add(底座, 主销柱, 减震垫, 桥翼, 轮轴杆);
 
       for (const sx of [-1, 1]) {
-        const 轮 = new THREE.Mesh(new THREE.CylinderGeometry(轮半, 轮半, 0.115, 16), 滑板轮绿);
-        轮.rotation.z = Math.PI / 2;
+        const 轮 = new THREE.Mesh(滑板轮几, 滑板轮绿);
         轮.position.set(sx * 0.39, 0, 0);
         轮.castShadow = true;
 
-        const 轴承盖 = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.122, 10), 轮毂银);
-        轮.add(轴承盖);
+        const 轴承盖 = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.105, 12), 轮毂银);
+        轴承盖.rotation.z = Math.PI / 2;
+        const 轴螺母 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.125, 6), 铝桥材);
+        轴螺母.rotation.z = Math.PI / 2;
+        轮.add(轴承盖, 轴螺母);
         桥枢.add(轮);
         this.滚轮列表.push(轮);
 
@@ -342,25 +461,53 @@ export class 葱仔仔模型 extends 基类模型 {
     this.后桥枢 = 建滑板桥与轮(-0.52, false);
 
     // -----------------------------------------
-    // 2. 站立滑板短腿 + 竖直“葱白既是脑袋也是身体”主体 + 红胶带菜牌
+    // 2. 站立滑板短腿帆布板鞋 + 竖直“葱白既是脑袋也是身体”主体 + 叠层葱鞘 + 红胶带菜牌
     // -----------------------------------------
+    const 短腿轮廓: THREE.Vector2[] = [
+      new THREE.Vector2(0.056, -0.235),
+      new THREE.Vector2(0.068, -0.155),
+      new THREE.Vector2(0.076, -0.065),
+      new THREE.Vector2(0.082, 0.02),
+      new THREE.Vector2(0.04, 0.05),
+    ];
+    const 短腿几 = new THREE.LatheGeometry(短腿轮廓, 12);
+    短腿几.computeVertexNormals();
+    const 鞋底几 = 创建圆角块(0.165, 0.042, 0.275, 0.068, 0.010);
+    const 鞋身几 = 创建圆角块(0.146, 0.078, 0.235, 0.058, 0.016);
+
     const 建滑板短腿 = (脚X: number, 脚Z: number, 站位角: number) => {
       const 枢 = new THREE.Group();
       枢.position.set(脚X, 0.25, 脚Z);
       枢.rotation.y = 站位角;
 
-      const 腿柱 = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.13, 6, 8), 短肢白);
-      腿柱.position.y = -0.10;
+      const 腿柱 = new THREE.Mesh(短腿几, 短肢白);
       腿柱.castShadow = true;
       枢.add(腿柱);
 
+      // 小袜口护踝圈
+      const 袜口 = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.018, 8, 14), 鞋底白);
+      袜口.rotation.x = Math.PI / 2;
+      袜口.position.set(0, -0.155, 0.005);
+      枢.add(袜口);
+
+      // 圆润立体帆布小板鞋（白橡胶底 + 翘头白包头 + 红帆布鞋身 + 两条白鞋带）
       const 小滑板鞋 = new THREE.Group();
-      小滑板鞋.position.set(0, -0.22, 0.03);
-      const 鞋底 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.27), 鞋底白);
-      鞋底.position.y = 0.022;
-      const 鞋面 = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.075, 0.23), 鞋红材);
-      鞋面.position.set(0, 0.068, -0.01);
-      小滑板鞋.add(鞋底, 鞋面);
+      小滑板鞋.position.set(0, -0.245, 0.032);
+      const 鞋底 = new THREE.Mesh(鞋底几, 鞋底白);
+      鞋底.position.y = 0.020;
+      const 鞋面 = new THREE.Mesh(鞋身几, 鞋红材);
+      鞋面.position.set(0, 0.064, -0.012);
+      const 鞋包头 = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), 鞋底白);
+      鞋包头.scale.set(1.06, 0.56, 0.92);
+      鞋包头.position.set(0, 0.046, 0.088);
+      小滑板鞋.add(鞋底, 鞋面, 鞋包头);
+      for (const lz of [0.020, 0.056]) {
+        const 鞋带 = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.072, 4, 8), 鞋底白);
+        鞋带.rotation.z = Math.PI / 2;
+        鞋带.position.set(0, 0.102, lz);
+        小滑板鞋.add(鞋带);
+      }
+      小滑板鞋.castShadow = true;
       枢.add(小滑板鞋);
 
       this.葱身.add(枢);
@@ -390,7 +537,7 @@ export class 葱仔仔模型 extends 基类模型 {
       }
       轮廓点.push(new THREE.Vector2(r, y));
     }
-    const 葱体几何 = new THREE.LatheGeometry(轮廓点, 24);
+    const 葱体几何 = new THREE.LatheGeometry(轮廓点, 26);
     // 翻转 UV.v 使 CanvasTexture 的 y=0(葱白)贴到底部葱头、y=512(葱绿 #2f9638)严丝合缝贴到顶部(y=1.38)
     const 葱uv = 葱体几何.attributes.uv;
     for (let i = 0; i < 葱uv.count; i++) {
@@ -402,77 +549,141 @@ export class 葱仔仔模型 extends 基类模型 {
     葱体网格.castShadow = true;
     this.葱身.add(葱体网格);
 
-    // 绑在葱白肚子上的红胶带与侧面飘飞“鲜葱特价”小菜牌
-    const 红腰带 = new THREE.Mesh(new THREE.CylinderGeometry(粗 * 1.12, 粗 * 1.15, 0.095, 22, 1, true), 红胶带材);
+    // 大葱中上段两圈微凸的天然斜叶鞘叠边（增加鲜葱多层外衣的立体植物质感）
+    const 葱鞘青材 = 粗糙着色(0x8fd674);
+    const 葱鞘深材 = 粗糙着色(0x41ad46);
+    const 下鞘环 = new THREE.Mesh(new THREE.TorusGeometry(粗 * 0.942, 0.016, 8, 26), 葱鞘青材);
+    下鞘环.rotation.set(Math.PI / 2 - 0.14, 0, 0.08);
+    下鞘环.position.set(0, 0.96, 0);
+    const 上鞘环 = new THREE.Mesh(new THREE.TorusGeometry(粗 * 0.906, 0.015, 8, 26), 葱鞘深材);
+    上鞘环.rotation.set(Math.PI / 2 + 0.12, 0, -0.06);
+    上鞘环.position.set(0, 1.24, 0);
+    this.葱身.add(下鞘环, 上鞘环);
+
+    // 绑在葱白肚子上的加厚红胶带（带折角叠头、金属挂孔环与圆角“鲜葱特价”小菜牌）
+    const 红腰带 = new THREE.Mesh(new THREE.TorusGeometry(粗 * 1.135, 0.038, 10, 26), 红胶带材);
+    红腰带.rotation.x = Math.PI / 2;
+    红腰带.scale.set(1.0, 1.0, 1.35);
     红腰带.position.set(0, 0.46, 0);
     this.葱身.add(红腰带);
 
+    const 胶带叠头 = new THREE.Mesh(创建圆角块(0.08, 0.09, 0.032, 0.018, 0.008), 红胶带材);
+    胶带叠头.position.set(粗 * 1.14, 0.46, 0.06);
+    胶带叠头.rotation.y = -0.35;
+    this.葱身.add(胶带叠头);
+
     this.菜牌 = new THREE.Group();
-    this.菜牌.position.set(粗 * 1.16, 0.48, -0.04);
-    const 挂绳 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 6), 根须褐);
-    挂绳.position.set(0.06, -0.04, 0);
-    挂绳.rotation.z = 0.72;
+    this.菜牌.position.set(粗 * 1.17, 0.47, -0.03);
+    const 挂绳弧线 = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.01, 0.01, 0),
+      new THREE.Vector3(0.06, -0.02, -0.01),
+      new THREE.Vector3(0.11, -0.07, -0.015),
+    ]);
+    const 挂绳 = new THREE.Mesh(new THREE.TubeGeometry(挂绳弧线, 8, 0.011, 6, false), 根须褐);
+    const 金属孔环 = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 6, 12), 轮毂银);
+    金属孔环.position.set(0.11, -0.072, -0.015);
+    金属孔环.rotation.y = Math.PI * 0.28;
     const 牌面 = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.22, 0.022),
-      new THREE.MeshStandardMaterial({ map: 获取菜牌纹理(), roughness: 0.48 })
+      创建圆角块(0.44, 0.23, 0.028, 0.035, 0.007),
+      new THREE.MeshStandardMaterial({ map: 获取菜牌纹理(), roughness: 0.46 })
     );
-    牌面.position.set(0.24, -0.10, -0.02);
+    牌面.position.set(0.25, -0.105, -0.02);
     牌面.rotation.y = Math.PI * 0.28;
-    this.菜牌.add(挂绳, 牌面);
+    牌面.castShadow = true;
+    this.菜牌.add(挂绳, 金属孔环, 牌面);
     this.葱身.add(this.菜牌);
 
     // -----------------------------------------
-    // 3. 葱白上位萌系豆豆眼 + 粗绿眉 + 粉腮（无嘴无下须）
+    // 3. 葱白上位萌系豆豆眼 + 贴脸圆润胶囊眉 + 粉腮（无嘴无下须）
     // -----------------------------------------
     const 黑豆眼材 = new THREE.MeshPhysicalMaterial({
       color: 0x0b0c10,
-      roughness: 0.08,
-      metalness: 0.05,
+      roughness: 0.06,
+      metalness: 0.04,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
+      clearcoatRoughness: 0.03,
     });
     const 高光白材 = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const 眉材 = 粗糙着色(0x15803d);
-    const 腮红材 = 光滑着色(0xff8fa3);
+    const 腮红材 = 光滑着色(0xff8ca2);
+
+    // 将胶囊眉横向倒平并微弯贴合葱身圆弧，保留 rotation.z 直接控眉怒角
+    const 弯眉几 = new THREE.CapsuleGeometry(0.021, 0.095, 6, 10);
+    弯眉几.rotateZ(Math.PI * 0.5);
+    const 弯眉pos = 弯眉几.attributes.position;
+    for (let i = 0; i < 弯眉pos.count; i++) {
+      const mx = 弯眉pos.getX(i);
+      const my = 弯眉pos.getY(i);
+      const mz = 弯眉pos.getZ(i);
+      弯眉pos.setY(i, my + (0.0025 - mx * mx * 1.4));
+      弯眉pos.setZ(i, mz - mx * mx * 1.8);
+    }
+    弯眉几.computeVertexNormals();
 
     this.左眼组 = new THREE.Group();
     this.右眼组 = new THREE.Group();
     for (const sx of [-1, 1]) {
       const 眼组 = sx > 0 ? this.左眼组 : this.右眼组;
-      眼组.position.set(sx * (粗 * 0.44), 0.96, 粗 * 0.88);
-      const 豆眼 = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), 黑豆眼材);
-      豆眼.scale.set(0.88, 1.32, 0.62);
-      const 亮斑 = new THREE.Mesh(new THREE.SphereGeometry(0.021, 6, 6), 高光白材);
-      亮斑.position.set(0.019, 0.036, 0.032);
-      眼组.add(豆眼, 亮斑);
+      眼组.position.set(sx * (粗 * 0.44), 0.96, 粗 * 0.87);
+      眼组.rotation.y = sx * 0.40;
+      const 豆眼 = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 12), 黑豆眼材);
+      豆眼.scale.set(0.88, 1.32, 0.56);
+      const 主亮斑 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), 高光白材);
+      主亮斑.position.set(0.016, 0.036, 0.030);
+      const 次反光 = new THREE.Mesh(new THREE.SphereGeometry(0.010, 6, 6), 高光白材);
+      次反光.position.set(-0.015, -0.028, 0.031);
+      眼组.add(豆眼, 主亮斑, 次反光);
       this.葱身.add(眼组);
 
-      const 眉 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.04), 眉材);
-      眉.position.set(sx * (粗 * 0.46), 1.09, 粗 * 0.90);
+      const 眉 = new THREE.Mesh(弯眉几, 眉材);
+      眉.position.set(sx * (粗 * 0.45), 1.09, 粗 * 0.88);
+      眉.rotation.y = sx * 0.40;
       眉.rotation.z = -sx * 0.20;
       this.葱身.add(眉);
       if (sx > 0) this.眉左 = 眉;
       else this.眉右 = 眉;
 
-      const 腮红 = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 6), 腮红材);
-      腮红.scale.set(1.28, 0.70, 0.35);
-      腮红.position.set(sx * (粗 * 0.66), 0.82, 粗 * 0.82);
+      const 腮红 = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), 腮红材);
+      腮红.scale.set(1.26, 0.68, 0.30);
+      腮红.position.set(sx * (粗 * 0.66), 0.82, 粗 * 0.78);
+      腮红.rotation.y = sx * 0.62;
       this.葱身.add(腮红);
     }
 
     // -----------------------------------------
-    // 5. 短小滑板平衡手（四肢短小）
+    // 4. 顺滑圆润短臂与萌系胖小手（带肩袖过渡与迷你小拇指）
     // -----------------------------------------
+    const 短臂轮廓: THREE.Vector2[] = [
+      new THREE.Vector2(0.04, -0.10),
+      new THREE.Vector2(0.068, -0.06),
+      new THREE.Vector2(0.062, 0.03),
+      new THREE.Vector2(0.056, 0.10),
+      new THREE.Vector2(0.03, 0.12),
+    ];
+    const 短臂几 = new THREE.LatheGeometry(短臂轮廓, 12);
+    短臂几.computeVertexNormals();
+
     const 建短臂 = (符号: number) => {
       const 臂枢 = new THREE.Group();
-      臂枢.position.set(符号 * (粗 * 0.92), 0.80, 0.02);
-      const 臂 = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.18, 6, 8), 短肢白);
+      臂枢.position.set(符号 * (粗 * 0.90), 0.80, 0.02);
+
+      const 肩圆球 = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), 短肢白);
+      肩圆球.position.set(符号 * 0.02, 0, 0);
+      const 臂 = new THREE.Mesh(短臂几, 短肢白);
       臂.rotation.z = -符号 * (Math.PI / 2 - 0.18);
       臂.position.set(符号 * 0.12, -0.02, 0);
       臂.castShadow = true;
-      const 小爪球 = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), 短肢白);
-      小爪球.position.set(符号 * 0.25, -0.04, 0.02);
-      臂枢.add(臂, 小爪球);
+
+      const 小手组 = new THREE.Group();
+      小手组.position.set(符号 * 0.245, -0.042, 0.02);
+      const 掌心球 = new THREE.Mesh(new THREE.SphereGeometry(0.074, 10, 10), 短肢白);
+      掌心球.scale.set(1.06, 0.94, 0.94);
+      const 小拇指 = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.034, 4, 8), 短肢白);
+      小拇指.position.set(符号 * 0.015, 0.044, 0.042);
+      小拇指.rotation.set(0.45, 0, -符号 * 0.35);
+      小手组.add(掌心球, 小拇指);
+
+      臂枢.add(肩圆球, 臂, 小手组);
       this.葱身.add(臂枢);
       return 臂枢;
     };
@@ -480,7 +691,7 @@ export class 葱仔仔模型 extends 基类模型 {
     this.右臂枢 = 建短臂(-1);
 
     // -----------------------------------------
-    // 5. 原版大根无缝衔接葱绿主茎 + 超高粗壮绿葱叶束（从 0.90*粗 葱白顶无台阶平滑长出！）
+    // 5. 无缝衔接葱绿主茎 + 圆润弧形分级葱叶束（关节球封缝 + 有机尖尾）
     // -----------------------------------------
     this.叶发根 = new THREE.Group();
     this.叶发根.position.set(0, 1.38, 0);
@@ -489,11 +700,10 @@ export class 葱仔仔模型 extends 基类模型 {
     const 叶高倍率 = Number(this.参数.葱叶高度) || 1.85;
     const 茎干高 = 0.62 * 叶高倍率;
     const 茎轮廓: THREE.Vector2[] = [];
-    for (let i = 0; i <= 14; i++) {
-      const s = i / 14;
+    for (let i = 0; i <= 16; i++) {
+      const s = i / 16;
       const y = -0.04 + s * (茎干高 + 0.04);
-      // 底部严格对准 0.90*粗，微收束后厚实撑开分叉出大葱叶束
-      const r = 粗 * (0.90 - Math.sin(s * Math.PI * 0.5) * 0.16);
+      const r = 粗 * (0.90 - Math.sin(s * Math.PI * 0.5) * 0.14);
       茎轮廓.push(new THREE.Vector2(r, y));
     }
     const 葱茎几何 = new THREE.LatheGeometry(茎轮廓, 24);
@@ -501,6 +711,12 @@ export class 葱仔仔模型 extends 基类模型 {
     const 葱茎主干 = new THREE.Mesh(葱茎几何, 葱叶材质);
     葱茎主干.castShadow = true;
     this.叶发根.add(葱茎主干);
+
+    // 主茎顶部收口鞘环，干净包住六根分叉葱叶的发芽根部
+    const 主茎鞘口 = new THREE.Mesh(new THREE.TorusGeometry(粗 * 0.74, 0.032, 8, 22), 葱鞘深材);
+    主茎鞘口.rotation.x = Math.PI / 2;
+    主茎鞘口.position.y = 茎干高 * 0.96;
+    this.叶发根.add(主茎鞘口);
 
     // 关节球窝封住弯曲时的接缝：无论喷气后仰还是攻击甩鞭，根部永远严丝合缝！
     const 关节球 = new THREE.Mesh(new THREE.SphereGeometry(粗 * 0.895, 20, 14), 粗糙着色(0x2f9638));
@@ -521,45 +737,58 @@ export class 葱仔仔模型 extends 基类模型 {
       相位: number
     ) => {
       const 基组 = new THREE.Group();
-      基组.position.set(偏X, 茎干高 * 0.62, 偏Z);
+      基组.position.set(偏X, 茎干高 * 0.66, 偏Z);
       基组.rotation.set(基X倾, 偏Y, 基Z倾);
       this.叶发根.add(基组);
 
       const 叶长基 = 总长倍 * 叶高倍率;
       const h1 = 0.50 * 叶长基;
-      const 段1 = new THREE.Mesh(new THREE.CylinderGeometry(起始半径 * 0.84, 起始半径, h1, 12), 葱叶材质);
-      段1.position.y = h1 * 0.5;
+      const 段1 = new THREE.Mesh(
+        创建弧形葱叶段几何(起始半径, 起始半径 * 0.84, h1, 0.020, false),
+        葱叶材质
+      );
       段1.castShadow = true;
       基组.add(段1);
 
       const 中节 = new THREE.Group();
-      中节.position.y = h1;
+      中节.position.set(0, h1, 0.020);
       中节.rotation.set(基X倾 * 0.32, 0, 基Z倾 * 0.32);
       基组.add(中节);
 
+      // 中关节圆球封口，弯曲大角度不露断层
+      const 中节球 = new THREE.Mesh(new THREE.SphereGeometry(起始半径 * 0.84, 10, 8), 葱叶材质);
+      中节.add(中节球);
+
       const h2 = 0.46 * 叶长基;
-      const 段2 = new THREE.Mesh(new THREE.CylinderGeometry(起始半径 * 0.60, 起始半径 * 0.84, h2, 12), 葱叶材质);
-      段2.position.y = h2 * 0.5;
+      const 段2 = new THREE.Mesh(
+        创建弧形葱叶段几何(起始半径 * 0.84, 起始半径 * 0.60, h2, 0.018, false),
+        葱叶材质
+      );
       段2.castShadow = true;
       中节.add(段2);
 
       const 梢节 = new THREE.Group();
-      梢节.position.y = h2;
+      梢节.position.set(0, h2, 0.018);
       梢节.rotation.set(有折尖 ? -0.64 : 基X倾 * 0.25, 0, 有折尖 ? 0.26 : 基Z倾 * 0.22);
       中节.add(梢节);
 
+      const 梢节球 = new THREE.Mesh(new THREE.SphereGeometry(起始半径 * 0.60, 10, 8), 葱叶材质);
+      梢节.add(梢节球);
+
       if (有折尖) {
-        const 折痕环 = new THREE.Mesh(new THREE.TorusGeometry(起始半径 * 0.58, 0.022, 6, 12), 粗糙着色(0x84cc16));
+        const 折痕环 = new THREE.Mesh(new THREE.TorusGeometry(起始半径 * 0.58, 0.020, 6, 14), 粗糙着色(0x84cc16));
         折痕环.rotation.x = Math.PI / 2;
         梢节.add(折痕环);
       }
 
-      const h3 = 0.40 * 叶长基;
-      const 段3 = new THREE.Mesh(new THREE.ConeGeometry(起始半径 * 0.60, h3, 12), 葱叶材质);
-      段3.position.y = h3 * 0.5;
+      const h3 = 0.44 * 叶长基;
+      const 段3 = new THREE.Mesh(
+        创建弧形葱叶段几何(起始半径 * 0.60, 起始半径 * 0.34, h3, 有折尖 ? 0.042 : 0.024, true),
+        葱叶材质
+      );
       段3.castShadow = true;
-      const 葱心帽 = new THREE.Mesh(new THREE.SphereGeometry(起始半径 * 0.16, 6, 6), 葱心深绿);
-      葱心帽.position.y = h3;
+      const 葱心帽 = new THREE.Mesh(new THREE.SphereGeometry(起始半径 * 0.14, 6, 6), 葱心深绿);
+      葱心帽.position.set(0, h3 * 0.96, 有折尖 ? 0.042 : 0.024);
       梢节.add(段3, 葱心帽);
 
       this.尾叶群.push({ 基组, 中节, 梢节, 基准XRot: 基X倾, 基准ZRot: 基Z倾, 偏Y, 相位 });
@@ -1032,9 +1261,3 @@ export class 葱仔仔模型 extends 基类模型 {
     }
   }
 }
-
-// ------------------------------------------
-// 5. 白色大肥蛆精细骨骼蒙皮蠕动实现
-//    - 无任何四肢与轮子，22级脊柱骨骼+22级肌肉膨胀子骨构成连续软体蒙皮网格
-//    - 严格遵循生物步态：头部锚定咬地不动 -> 腰部高高拱起悬空桥 -> 尾部粘滞前拖 -> 尾部沉重压扁不动 -> 舒展身体 -> 头部前推 + 从头到尾依次波动的非线性粘滞肉浪
-// ------------------------------------------

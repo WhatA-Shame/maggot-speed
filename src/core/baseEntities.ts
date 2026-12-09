@@ -23,6 +23,7 @@ export { 半马人模型 } from './entities/horseman.ts';
 export { 暴走骷髅模型 } from './entities/skeleton.ts';
 export { 椰子保龄球模型 } from './entities/coconut.ts';
 export { 纸札弟模型 } from './entities/paperBoy.ts';
+export { 小花鞋模型 } from './entities/xiaoHuaXie.ts';
 export { 心狠手辣喵模型 } from './entities/blackCat.ts';
 export { 巨锹神模型 } from './entities/stagBeetle.ts';
 export { 史太郎模型 } from './entities/dungBeetle.ts';
@@ -64,6 +65,12 @@ export {
   红方主水晶模型,
   红方防御塔模型,
 } from './entities/mobaStructures.ts';
+export {
+  外卖站模型,
+  便利店模型,
+} from './entities/streetShops.ts';
+export { 金针菇模型 } from './entities/enoki.ts';
+export { 自热火锅模型 } from './entities/hotpot.ts';
 
 import type { 基类模型 } from './entityShared.ts';
 import { 丑黄蛤蟆模型 } from './entities/toad.ts';
@@ -86,6 +93,7 @@ import { 半马人模型 } from './entities/horseman.ts';
 import { 暴走骷髅模型 } from './entities/skeleton.ts';
 import { 椰子保龄球模型 } from './entities/coconut.ts';
 import { 纸札弟模型 } from './entities/paperBoy.ts';
+import { 小花鞋模型 } from './entities/xiaoHuaXie.ts';
 import { 心狠手辣喵模型 } from './entities/blackCat.ts';
 import { 巨锹神模型 } from './entities/stagBeetle.ts';
 import { 史太郎模型 } from './entities/dungBeetle.ts';
@@ -127,6 +135,12 @@ import {
   红方主水晶模型,
   红方防御塔模型,
 } from './entities/mobaStructures.ts';
+import {
+  外卖站模型,
+  便利店模型,
+} from './entities/streetShops.ts';
+import { 金针菇模型 } from './entities/enoki.ts';
+import { 自热火锅模型 } from './entities/hotpot.ts';
 
 export type 模型分组 = '蓝小兵' | '红小兵' | '建筑' | '野怪' | 'npc' | '角色';
 
@@ -155,6 +169,8 @@ export const 预设模型目录: 预设模型元信息[] = [
   { id: 'npc_red_tower', 名称: '红方防御塔', 分组: '建筑', 创建: () => new 红方防御塔模型() },
   { id: 'npc_canteen_shop', 名称: '小卖部', 分组: '建筑', 创建: () => new 小卖部模型() },
   { id: 'npc_library_shop', 名称: '图书馆', 分组: '建筑', 创建: () => new 图书馆模型() },
+  { id: 'npc_delivery_station', 名称: '外卖站', 分组: '建筑', 创建: () => new 外卖站模型() },
+  { id: 'npc_convenience_store', 名称: '便利店', 分组: '建筑', 创建: () => new 便利店模型() },
   // 野怪（等级从大到小）
   { id: 'npc_stone_golem', 名称: '肥石巨人', 分组: '野怪', 创建: () => new 肥石巨人模型() },
   { id: 'npc_dung_wyrm', 名称: '粪海狂蛆', 分组: '野怪', 创建: () => new 粪海狂蛆模型() },
@@ -172,6 +188,9 @@ export const 预设模型目录: 预设模型元信息[] = [
   { id: 'bear', 名称: '狗熊警官', 分组: 'npc', 创建: () => new 狗熊警官模型() },
   { id: 'npc_hamster_shopkeeper', 名称: '仓鼠商人', 分组: 'npc', 创建: () => new 仓鼠商人模型() },
   { id: 'npc_mushroom_librarian', 名称: '蘑菇老登', 分组: 'npc', 创建: () => new 蘑菇老登模型() },
+  { id: 'npc_xiaohuaxie', 名称: '小花鞋', 分组: 'npc', 创建: () => new 小花鞋模型() },
+  { id: 'npc_enoki', 名称: '金针菇', 分组: 'npc', 创建: () => new 金针菇模型() },
+  { id: 'npc_self_hotpot', 名称: '自热火锅', 分组: 'npc', 创建: () => new 自热火锅模型() },
   // 普通角色
   { id: 'frog', 名称: '丑黄蛤蟆', 分组: '角色', 创建: () => new 丑黄蛤蟆模型() },
   { id: 'mannequin', 名称: '娃娃组装员', 分组: '角色', 创建: () => new 娃娃组装员模型() },

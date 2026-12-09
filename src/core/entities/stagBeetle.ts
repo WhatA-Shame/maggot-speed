@@ -255,20 +255,124 @@ function 创建膜翅脉纹纹理(): THREE.CanvasTexture | null {
   return tex;
 }
 
-// 肌肉感甲虫腿段几何：上端粗壮护甲带肌腹隆起，向关节端扎实收束
-function 创建肌肉甲腿几何(长: number, 上粗: number, 肚粗: number, 下粗: number, 扁宽比 = 1.38): THREE.BufferGeometry {
-  const 柱 = new THREE.CylinderGeometry(1, 1, 长, 16, 12);
+// 健美锻炼痕迹甲虫腿段几何：双头肌腹裂沟 + 起伏筋脉条纹 + 关节腱束收腰，肌肉线条极其分明
+function 创建肌肉甲腿几何(
+  长: number,
+  上粗: number,
+  肚粗: number,
+  下粗: number,
+  扁宽比 = 1.38,
+  腹峰位 = 0.40,
+  有筋脉 = true
+): THREE.BufferGeometry {
+  const 柱 = new THREE.CylinderGeometry(1, 1, 长, 24, 18);
   const pos = 柱.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i); // +长/2 上端, -长/2 下端
-    const u = Math.max(0, Math.min(1, 0.5 - y / 长)); // 0=上关节, 1=下关节
-    const 肌腹 = Math.sin(Math.pow(u, 0.72) * Math.PI);
-    const 半径 = 上粗 + (下粗 - 上粗) * u + 肚粗 * 肌腹;
-    pos.setX(i, pos.getX(i) * 半径 * 扁宽比);
-    pos.setZ(i, pos.getZ(i) * 半径);
+    const ox = pos.getX(i);
+    const py = pos.getY(i); // +长/2 上端, -长/2 下端
+    const oz = pos.getZ(i);
+    const u = Math.max(0, Math.min(1, 0.5 - py / 长)); // 0=上关节, 1=下关节
+    const ang = Math.atan2(oz, ox);
+
+    // 高肌峰偏向腹峰位，并在上下关节前微收出肌腱束腰
+    const 偏u = Math.pow(u, Math.log(0.5) / Math.log(Math.max(0.18, Math.min(0.82, 腹峰位))));
+    const 肌腹 = Math.sin(偏u * Math.PI);
+    const 腱束收腰 =
+      1 -
+      0.16 * Math.exp(-Math.pow((u - 0.10) / 0.08, 2)) -
+      0.22 * Math.exp(-Math.pow((u - 0.86) / 0.09, 2));
+
+    // 双头肌/腓肠肌中央分离沟 + 前后外侧不对称高肌峰
+    const 前峰增 = (0.24 * Math.max(0, Math.sin(ang)) + 0.16 * Math.abs(Math.cos(ang))) * 肌腹;
+    const 双头沟 = Math.exp(-Math.pow(Math.cos(ang) / 0.24, 2)) * 0.28 * 肌腹;
+
+    // 锻炼青筋/斜向拉丝肌束隆起
+    let 筋脉 = 0;
+    if (有筋脉 && 肌腹 > 0.12) {
+      const 主筋A = Math.exp(-Math.pow(Math.sin(ang * 2 + u * 2.6), 2) / 0.09);
+      const 拉丝 = Math.max(0, Math.sin((u * 9.0 + Math.cos(ang) * 0.6) * Math.PI)) * 0.25;
+      筋脉 = (主筋A * 0.14 + 拉丝 * 0.10) * 肚粗 * 肌腹;
+    }
+
+    const 基础径 = (上粗 + (下粗 - 上粗) * u) * 腱束收腰;
+    const 肌鼓径 = 肚粗 * 肌腹 * (1 + 前峰增 - 双头沟);
+    const 半径 = Math.max(下粗 * 0.55, 基础径 + 肌鼓径 + 筋脉);
+
+    pos.setX(i, ox * 半径 * 扁宽比);
+    pos.setZ(i, oz * 半径);
   }
   柱.computeVertexNormals();
   return 柱;
+}
+
+// 巨型分叶胸大肌几何：内侧胸沟陡峭深邃、下胸缘厚实兜起、斜向拉丝肌束明显
+function 创建胸大肌几何(k: number, sx: number): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(0.285 * k, 26, 20);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const nx = x / (0.285 * k);
+    const ny = y / (0.285 * k);
+    const nz = z / (0.285 * k);
+
+    x *= 1.06;
+    y *= 0.88;
+    z *= 1.16;
+
+    // 内侧（朝向正中胸沟一侧）削挺出饱满厚壁，形成深邃胸肌中缝
+    const 内侧比 = -sx * nx;
+    if (内侧比 > 0.15) {
+      x -= sx * Math.pow(内侧比 - 0.15, 1.3) * 0.075 * k;
+    }
+
+    // 底部与前下部兜出厚实下胸肌托感，上缘向锁骨外肩拉升
+    if (ny < 0) {
+      y *= 1.08 + 0.18 * Math.exp(-Math.pow((nz - 0.15) / 0.55, 2));
+    }
+    if (nz < -0.15 && ny < 0.2) {
+      z += 0.038 * k * Math.exp(-Math.pow((nz + 0.35) / 0.35, 2));
+    }
+
+    // 胸大肌斜向拉丝锻炼肌纹（从正中胸骨斜向外侧肩峰放射）
+    const 纹相 = (nz * 1.45 - sx * nx * 0.75) * Math.PI * 3.4;
+    const 肌丝沟 = Math.sin(纹相) * 0.011 * k * Math.max(0, -ny * 0.8 + 0.55);
+    y -= 肌丝沟;
+
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 前中后三束分离三角肌肩铠几何
+function 创建三角肌肩铠几何(k: number, sx: number): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(0.275 * k, 24, 18);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const nx = x / (0.275 * k);
+    const ny = y / (0.275 * k);
+    const nz = z / (0.275 * k);
+
+    x *= 1.16;
+    y *= 0.84;
+    z *= 1.28;
+
+    // 前束/中束/后束三角肌分界浅槽
+    const 束沟 = Math.cos(nz * Math.PI * 2.4) * 0.015 * k * Math.max(0, sx * nx + 0.35);
+    x += sx * 束沟;
+    if (ny < 0) {
+      y *= 1.06;
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // 阔肩强壮前胸盾甲几何（有中央背脊棱与加宽棱角护肩，彻底摆脱圆球玩具感）
@@ -716,6 +820,7 @@ export class 巨锹神模型 extends 基类模型 {
   private 体枢!: THREE.Group;
   private 腹甲枢!: THREE.Group;
   private 前胸枢!: THREE.Group;
+  private 胸肌组!: THREE.Group;
   private 虫头枢!: THREE.Group;
 
   private 左大颚枢!: THREE.Group;
@@ -909,10 +1014,25 @@ export class 巨锹神模型 extends 基类模型 {
     腹底甲.castShadow = true;
     this.腹甲枢.add(腹底甲);
 
-    const 腹底黄板 = new THREE.Mesh(new THREE.SphereGeometry(0.35 * k, 18, 14), 亮金甲材);
-    腹底黄板.scale.set(1.00, 0.36, 1.34);
-    腹底黄板.position.set(0, -0.14 * k, -0.46 * k);
+    const 腹底黄板 = new THREE.Mesh(new THREE.SphereGeometry(0.33 * k, 18, 14), 深铜甲材);
+    腹底黄板.scale.set(0.96, 0.30, 1.30);
+    腹底黄板.position.set(0, -0.12 * k, -0.44 * k);
     this.腹甲枢.add(腹底黄板);
+
+    // 立体六块雕刻金甲腹直肌（直立狂奔/翻身时腹肌块块分明）
+    for (let row = 0; row < 3; row++) {
+      const rz = (-0.12 - row * 0.19) * k;
+      const ry = (-0.165 - Math.sin((row / 2) * Math.PI) * 0.028) * k;
+      const 宽缩放 = 1.0 - row * 0.10;
+      for (const sx of [-1, 1]) {
+        const 腹肌块 = new THREE.Mesh(new THREE.SphereGeometry(0.115 * k, 14, 10), 亮金甲材);
+        腹肌块.scale.set(1.08 * 宽缩放, 0.56, 0.86);
+        腹肌块.position.set(sx * 0.112 * k * 宽缩放, ry, rz);
+        腹肌块.rotation.y = sx * 0.08;
+        腹肌块.castShadow = true;
+        this.腹甲枢.add(腹肌块);
+      }
+    }
 
     for (let i = 0; i < 4; i++) {
       const 腹环 = new THREE.Mesh(new THREE.TorusGeometry((0.35 - i * 0.036) * k, 0.034 * k, 10, 22), 铜金边材);
@@ -1004,23 +1124,53 @@ export class 巨锹神模型 extends 基类模型 {
     前胸背甲.castShadow = true;
     this.前胸枢.add(前胸背甲);
 
-    // 前胸深铜底胸甲 + 左右外扩重肩铠刺
-    const 前胸腹甲 = new THREE.Mesh(new THREE.SphereGeometry(0.42 * k, 18, 14), 深铜甲材);
-    前胸腹甲.scale.set(1.22, 0.45, 0.85);
-    前胸腹甲.position.set(0, -0.04 * k, 0.24 * k);
+    // 前胸深铜内衬胸骨槽 + 硕大厚实左右胸大肌 + 前锯肌肋条 + 三束分离大三角肌肩铠
+    const 前胸腹甲 = new THREE.Mesh(new THREE.SphereGeometry(0.41 * k, 18, 14), 深铜甲材);
+    前胸腹甲.scale.set(1.18, 0.44, 0.86);
+    前胸腹甲.position.set(0, -0.05 * k, 0.24 * k);
     this.前胸枢.add(前胸腹甲);
 
+    this.胸肌组 = new THREE.Group();
+    this.胸肌组.name = '硕大胸肌组';
+    this.胸肌组.position.set(0, -0.115 * k, 0.295 * k);
+    this.前胸枢.add(this.胸肌组);
+
     for (const sx of [-1, 1]) {
-      const 肩铠 = new THREE.Mesh(new THREE.SphereGeometry(0.24 * k, 14, 12), 亮金甲材);
-      肩铠.scale.set(1.18, 0.72, 1.32);
-      肩铠.position.set(sx * 0.48 * k, 0.05 * k, 0.26 * k);
+      // 超大饱满胸大肌瓣（正中深胸沟 + 下缘兜起 + 拉丝斜纹）
+      const 胸大肌 = new THREE.Mesh(创建胸大肌几何(k, sx), 黄硬甲材);
+      胸大肌.position.set(sx * 0.215 * k, -0.005 * k, 0.02 * k);
+      胸大肌.rotation.set(0.22, sx * 0.14, -sx * 0.14);
+      胸大肌.castShadow = true;
+      this.胸肌组.add(胸大肌);
+
+      // 上胸锁骨肌斜带（承接颈甲圈直抵胸大肌顶峰）
+      const 上胸肌束 = new THREE.Mesh(new THREE.SphereGeometry(0.165 * k, 14, 12), 亮金甲材);
+      上胸肌束.scale.set(1.32, 0.58, 0.92);
+      上胸肌束.position.set(sx * 0.19 * k, 0.065 * k, 0.16 * k);
+      上胸肌束.rotation.set(0.32, sx * 0.20, -sx * 0.16);
+      this.胸肌组.add(上胸肌束);
+
+      // 下胸外缘肋侧前锯肌三条斜束（极富力量感）
+      for (let si = 0; si < 3; si++) {
+        const 锯肌条 = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.032 * k, 0.135 * k, 6, 10),
+          铜金边材
+        );
+        锯肌条.rotation.set(0.55, sx * 0.35, -sx * 0.86);
+        锯肌条.position.set(sx * (0.43 - si * 0.03) * k, (-0.01 - si * 0.02) * k, (-0.11 - si * 0.08) * k);
+        this.胸肌组.add(锯肌条);
+      }
+
+      const 肩铠 = new THREE.Mesh(创建三角肌肩铠几何(k, sx), 亮金甲材);
+      肩铠.position.set(sx * 0.50 * k, 0.03 * k, 0.26 * k);
+      肩铠.rotation.z = -sx * 0.16;
       肩铠.castShadow = true;
       this.前胸枢.add(肩铠);
 
       const 肩黑棱 = new THREE.Mesh(new THREE.ConeGeometry(0.068 * k, 0.18 * k, 6), 深铜甲材);
       肩黑棱.rotation.z = -sx * 1.18;
       肩黑棱.rotation.y = sx * 0.25;
-      肩黑棱.position.set(sx * 0.68 * k, 0.06 * k, 0.34 * k);
+      肩黑棱.position.set(sx * 0.70 * k, 0.05 * k, 0.34 * k);
       this.前胸枢.add(肩黑棱);
     }
 
@@ -1179,27 +1329,46 @@ export class 巨锹神模型 extends 基类模型 {
       根枢.position.set(挂位[0], 挂位[1], 挂位[2]);
       父节点.add(根枢);
 
-      // 髋肩关节罩（包严根部衔接，同时收细显得利落）
-      const 髋护甲 = new THREE.Mesh(new THREE.SphereGeometry(0.092 * k * 腿粗倍, 14, 12), 深铜甲材);
-      髋护甲.scale.set(1.10, 0.88, 1.10);
+      // 髋肩关节罩（包严根部衔接，外覆健硕三角肌腱箍）
+      const 髋护甲 = new THREE.Mesh(new THREE.SphereGeometry(0.098 * k * 腿粗倍, 14, 12), 深铜甲材);
+      髋护甲.scale.set(1.14, 0.90, 1.14);
       根枢.add(髋护甲);
 
       const 大腿枢 = new THREE.Group();
       大腿枢.name = `${前缀}大腿枢`;
       根枢.add(大腿枢);
 
-      // 纤细强韧的肌肉大腿甲
+      // 高分离度健美大臂/大腿（双头峰隆起 + 中央肌沟 + 青筋纹路）
       const 大腿肌几 = 创建肌肉甲腿几何(
         大腿长,
-        0.056 * k * 腿粗倍,
-        0.032 * k * 腿粗倍,
-        0.034 * k * 腿粗倍,
-        1.18
+        0.064 * k * 腿粗倍,
+        0.058 * k * 腿粗倍,
+        0.040 * k * 腿粗倍,
+        1.26,
+        0.42,
+        true
       );
       const 大腿网格 = new THREE.Mesh(大腿肌几, 黄硬甲材);
       大腿网格.position.y = -大腿长 * 0.5;
       大腿网格.castShadow = true;
       大腿枢.add(大腿网格);
+
+      // 肌腹外侧增压腱环与亮金肌峰护棱（让上肢轮廓更有刀削健身感）
+      const 肌峰背棱 = new THREE.Mesh(
+        new THREE.SphereGeometry(0.062 * k * 腿粗倍, 12, 10),
+        亮金甲材
+      );
+      肌峰背棱.scale.set(1.10, 1.85, 0.92);
+      肌峰背棱.position.set(sx * 0.020 * k * 腿粗倍, -大腿长 * 0.42, 0.022 * k * 腿粗倍);
+      大腿枢.add(肌峰背棱);
+
+      const 膝上腱箍 = new THREE.Mesh(
+        new THREE.TorusGeometry(0.044 * k * 腿粗倍, 0.011 * k * 腿粗倍, 8, 16),
+        深铜甲材
+      );
+      膝上腱箍.rotation.x = Math.PI / 2;
+      膝上腱箍.position.y = -大腿长 * 0.84;
+      大腿枢.add(膝上腱箍);
 
       const 膝枢 = new THREE.Group();
       膝枢.name = `${前缀}膝枢`;
@@ -1207,20 +1376,22 @@ export class 巨锹神模型 extends 基类模型 {
       大腿枢.add(膝枢);
 
       // 护膝关节球
-      const 膝铠 = new THREE.Mesh(new THREE.SphereGeometry(0.048 * k * 腿粗倍, 12, 10), 铜金边材);
+      const 膝铠 = new THREE.Mesh(new THREE.SphereGeometry(0.052 * k * 腿粗倍, 12, 10), 铜金边材);
       膝枢.add(膝铠);
 
-      // 动态真IK细长小腿
+      // 动态真IK强壮小腿/前臂（上段钻石小腿肚高耸、下段紧实收出跟腱）
       const 小腿组 = new THREE.Group();
       小腿组.name = `${前缀}小腿组`;
       膝枢.add(小腿组);
 
       const 小腿肌几 = 创建肌肉甲腿几何(
         基准小腿长,
-        0.034 * k * 腿粗倍,
-        0.010 * k * 腿粗倍,
-        0.024 * k * 腿粗倍,
-        1.08
+        0.042 * k * 腿粗倍,
+        0.036 * k * 腿粗倍,
+        0.025 * k * 腿粗倍,
+        1.16,
+        0.30,
+        true
       );
       const 小腿主柱 = new THREE.Mesh(小腿肌几, 深铜甲材);
       小腿主柱.castShadow = true;
@@ -1228,9 +1399,9 @@ export class 巨锹神模型 extends 基类模型 {
 
       // 三排斜向后下方倒钩胫节刺随小腿同步缩放
       for (let si = 0; si < 3; si++) {
-        const 刺 = new THREE.Mesh(new THREE.ConeGeometry(0.015 * k * 腿粗倍, 0.082 * k * 腿粗倍, 6), 铜金边材);
+        const 刺 = new THREE.Mesh(new THREE.ConeGeometry(0.016 * k * 腿粗倍, 0.088 * k * 腿粗倍, 6), 铜金边材);
         刺.rotation.z = -sx * 2.08;
-        刺.position.set(sx * 0.038 * k * 腿粗倍, (0.26 - si * 0.28) * 基准小腿长, 0);
+        刺.position.set(sx * 0.046 * k * 腿粗倍, (0.26 - si * 0.28) * 基准小腿长, 0);
         小腿组.add(刺);
       }
 
@@ -1284,14 +1455,14 @@ export class 巨锹神模型 extends 基类模型 {
       return 腿对象;
     };
 
-    造虫腿(this.前胸枢, [0.42 * k, -0.05 * k, 0.30 * k], true, 0, 1, '左前', 0.38 * k, 0.44 * k, 0.78, 0.48);
-    造虫腿(this.前胸枢, [-0.42 * k, -0.05 * k, 0.30 * k], true, 0, -1, '右前', 0.38 * k, 0.44 * k, 0.78, -0.48);
+    造虫腿(this.前胸枢, [0.43 * k, -0.05 * k, 0.30 * k], true, 0, 1, '左前', 0.38 * k, 0.44 * k, 1.08, 0.48);
+    造虫腿(this.前胸枢, [-0.43 * k, -0.05 * k, 0.30 * k], true, 0, -1, '右前', 0.38 * k, 0.44 * k, 1.08, -0.48);
 
-    造虫腿(this.体枢, [0.44 * k, -0.04 * k, 0.02 * k], false, 1, 1, '左中', 0.40 * k, 0.46 * k, 0.80, 0.02);
-    造虫腿(this.体枢, [-0.44 * k, -0.04 * k, 0.02 * k], false, 1, -1, '右中', 0.40 * k, 0.46 * k, 0.80, -0.02);
+    造虫腿(this.体枢, [0.45 * k, -0.04 * k, 0.02 * k], false, 1, 1, '左中', 0.40 * k, 0.46 * k, 1.04, 0.02);
+    造虫腿(this.体枢, [-0.45 * k, -0.04 * k, 0.02 * k], false, 1, -1, '右中', 0.40 * k, 0.46 * k, 1.04, -0.02);
 
-    造虫腿(this.体枢, [0.34 * k, -0.04 * k, -0.22 * k], false, 2, 1, '左后', 0.52 * k, 0.54 * k, 1.00, -0.34);
-    造虫腿(this.体枢, [-0.34 * k, -0.04 * k, -0.22 * k], false, 2, -1, '右后', 0.52 * k, 0.54 * k, 1.00, 0.34);
+    造虫腿(this.体枢, [0.35 * k, -0.04 * k, -0.22 * k], false, 2, 1, '左后', 0.52 * k, 0.54 * k, 1.24, -0.34);
+    造虫腿(this.体枢, [-0.35 * k, -0.04 * k, -0.22 * k], false, 2, -1, '右后', 0.52 * k, 0.54 * k, 1.24, 0.34);
 
     // ====================================================
     // 六、非导出特效（眩晕金星环、大加速金焰残影）
@@ -1757,6 +1928,15 @@ export class 巨锹神模型 extends 基类模型 {
     this.前胸枢.rotation.set(this.平滑胸昂X, this.平滑胸偏Y, this.平滑胸歪Z + 惯性态.横震 * 0.07 * 非倒);
     this.虫头枢.rotation.set(this.平滑头昂X, this.平滑头偏Y, this.平滑头歪Z - 惯性态.离心甩 * 0.05 * 非倒);
 
+    // 硕大胸肌随发力/炫耀/呼吸轻微鼓胀抖动
+    const 胸鼓脉 =
+      是嘲讽 || 是庆祝
+        ? 0.08 + Math.max(0, Math.sin(t * 7.2)) * 0.12
+        : 是双脚跑 || 是攻击
+          ? 0.07 + Math.abs(Math.sin(t * 9.0)) * 0.05
+          : Math.sin(t * 2.4) * 0.03;
+    this.胸肌组.scale.set(1 + 胸鼓脉 * 0.45, 1 + 胸鼓脉 * 0.85, 1 + 胸鼓脉 * 0.55);
+
     // 巨钳咬合与触角抖动
     this.左大颚枢.rotation.set(0, this.平滑钳开 + this.平滑钳偏, 0);
     this.右大颚枢.rotation.set(0, -this.平滑钳开 + this.平滑钳偏, 0);
@@ -1927,7 +2107,7 @@ export class 巨锹神模型 extends 基类模型 {
             : 抬c * 0.32;
       const 爪前伸长 = 0.145 * k * Math.max(0.92, 腿.腿粗倍);
       const 最低点补偿 =
-        (0.044 + 腿.腿粗倍 * 0.008) * k +
+        (0.052 + 腿.腿粗倍 * 0.024) * k +
         Math.max(0, 爪前伸长 * Math.sin(Math.max(0, 脚仰弯曲)), 0.052 * k * Math.sin(Math.max(0, -脚仰弯曲)));
 
       let 目标脚踝X = kx;

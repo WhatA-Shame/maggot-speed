@@ -59,6 +59,17 @@ export const _电驴腕点 = new THREE.Vector3();
 export const _电驴世界正Y = new THREE.Vector3(0, 1, 0);
 const _电驴死四元 = new THREE.Quaternion();
 const _电驴死欧拉 = new THREE.Euler();
+const _电驴目标欧拉 = new THREE.Euler();
+const _电驴目标四元 = new THREE.Quaternion();
+const _电驴目标向量 = new THREE.Vector3();
+const _左把肩四元 = new THREE.Quaternion();
+const _左把肘四元 = new THREE.Quaternion();
+const _右把肩四元 = new THREE.Quaternion();
+const _右把肘四元 = new THREE.Quaternion();
+const _左自由肩目标 = new THREE.Quaternion();
+const _左自由肘目标 = new THREE.Quaternion();
+const _右自由肩目标 = new THREE.Quaternion();
+const _右自由肘目标 = new THREE.Quaternion();
 
 export interface 电驴规格 {
   基础尺度: number;
@@ -153,6 +164,34 @@ export abstract class 电驴骑手模型 extends 基类模型 {
   private 残影队列: 电驴残影项[] = [];
   private 残影采样计时 = 0;
   private 残影闪烁步 = 0;
+  private 骨骼首帧已同步 = false;
+  private 抬高Y弹簧 = new 二阶惯性弹簧(0, 144, 24);
+  private 车体X弹簧 = new 二阶惯性弹簧(0, 144, 24);
+  private 车体Z弹簧 = new 二阶惯性弹簧(0, 144, 24);
+  private 减震Y弹簧 = new 二阶惯性弹簧(0, 169, 26);
+  private 平滑车体缩放 = new THREE.Vector3(1, 1, 1);
+  private 骑手位X弹簧 = new 二阶惯性弹簧(0, 121, 22);
+  private 骑手位Y弹簧 = new 二阶惯性弹簧(0, 121, 22);
+  private 骑手位Z弹簧 = new 二阶惯性弹簧(0, 121, 22);
+  private 骑手角X弹簧 = new 二阶惯性弹簧(0, 121, 22);
+  private 骑手角Y弹簧 = new 二阶惯性弹簧(0, 144, 24);
+  private 骑手角Z弹簧 = new 二阶惯性弹簧(0, 121, 22);
+  private 上身角X弹簧 = new 二阶惯性弹簧(0, 121, 22);
+  private 上身角Y弹簧 = new 二阶惯性弹簧(0, 144, 24);
+  private 上身角Z弹簧 = new 二阶惯性弹簧(0, 121, 22);
+  private 平滑头部四元 = new THREE.Quaternion();
+  private 平滑左大腿四元 = new THREE.Quaternion();
+  private 平滑左小腿四元 = new THREE.Quaternion();
+  private 平滑右大腿四元 = new THREE.Quaternion();
+  private 平滑右小腿四元 = new THREE.Quaternion();
+  private 平滑左自由肩四元 = new THREE.Quaternion();
+  private 平滑左自由肘四元 = new THREE.Quaternion();
+  private 平滑右自由肩四元 = new THREE.Quaternion();
+  private 平滑右自由肘四元 = new THREE.Quaternion();
+  private 左离把弹簧 = new 二阶惯性弹簧(0, 144, 24);
+  private 右离把弹簧 = new 二阶惯性弹簧(0, 144, 24);
+  private 左手离把权 = 0;
+  private 右手离把权 = 0;
 
   protected abstract 获取电驴规格(): 电驴规格;
   protected abstract 构建车身与骑手外观(
@@ -190,6 +229,7 @@ export abstract class 电驴骑手模型 extends 基类模型 {
     攻相01: number;
     攻蓄力: number;
     攻出击: number;
+    攻离把度?: number;
     是复位: boolean;
     复相: number;
     是死亡: boolean;
@@ -214,6 +254,29 @@ export abstract class 电驴骑手模型 extends 基类模型 {
   构建() {
     const 规 = this.获取电驴规格();
     const k = (Number(this.参数.体格大小) || 1.0) * 规.基础尺度;
+    this.骨骼首帧已同步 = false;
+    this.车头弹簧.重置(0);
+    this.车身歪弹簧.重置(0);
+    this.翘头弹簧.重置(0);
+    this.挂物摆弹簧X.重置(0);
+    this.挂物摆弹簧Z.重置(0);
+    this.抬高Y弹簧.重置(0);
+    this.车体X弹簧.重置(0);
+    this.车体Z弹簧.重置(0);
+    this.减震Y弹簧.重置(0);
+    this.骑手位X弹簧.重置(0);
+    this.骑手位Y弹簧.重置(规.座高 * k);
+    this.骑手位Z弹簧.重置(规.座Z * k);
+    this.骑手角X弹簧.重置(0);
+    this.骑手角Y弹簧.重置(0);
+    this.骑手角Z弹簧.重置(0);
+    this.上身角X弹簧.重置(0.16);
+    this.上身角Y弹簧.重置(0);
+    this.上身角Z弹簧.重置(0);
+    this.左离把弹簧.重置(0);
+    this.右离把弹簧.重置(0);
+    this.左手离把权 = 0;
+    this.右手离把权 = 0;
 
     this.车体总枢 = new THREE.Group();
     this.模型组.add(this.车体总枢);
@@ -740,13 +803,14 @@ export abstract class 电驴骑手模型 extends 基类模型 {
     }
   }
 
-  private 求解握把手臂(
+  private 计算握把手臂目标(
     符号: number,
     肩组: THREE.Group,
-    肘组: THREE.Group,
     把挂点: THREE.Object3D,
     上臂长: number,
-    前臂长: number
+    前臂长: number,
+    出肩四元: THREE.Quaternion,
+    出肘四元: THREE.Quaternion
   ) {
     this.车体总枢.updateWorldMatrix(true, false);
     this.上身枢.updateWorldMatrix(true, false);
@@ -758,10 +822,10 @@ export abstract class 电驴骑手模型 extends 基类模型 {
     _电驴肩向量.copy(肩组.position);
     _电驴肘向.subVectors(_电驴手目标, _电驴肩向量);
     const 总臂 = 上臂长 + 前臂长;
-    const 距 = Math.max(0.10, Math.min(总臂 - 0.012, _电驴肘向.length()));
+    const 距 = Math.max(0.10, Math.min(总臂 - 0.028, _电驴肘向.length()));
     _电驴肘向.normalize();
 
-    const cosA = Math.max(-0.98, Math.min(0.98, (上臂长 * 上臂长 + 距 * 距 - 前臂长 * 前臂长) / (2 * 上臂长 * 距)));
+    const cosA = Math.max(-0.965, Math.min(0.965, (上臂长 * 上臂长 + 距 * 距 - 前臂长 * 前臂长) / (2 * 上臂长 * 距)));
     const 角A = Math.acos(cosA);
 
     _电驴极轴.set(符号 * 0.85, -0.55, -0.58).normalize();
@@ -776,11 +840,11 @@ export abstract class 电驴骑手模型 extends 基类模型 {
       .addScaledVector(_电驴垂轴, Math.sin(角A) * 上臂长);
 
     _电驴腕点.subVectors(_电驴肘点, _电驴肩向量).normalize();
-    肩组.quaternion.setFromUnitVectors(_电驴世界正Y, _电驴腕点);
+    出肩四元.setFromUnitVectors(_电驴世界正Y, _电驴腕点);
 
-    _临时四元数.copy(肩组.quaternion).invert();
+    _临时四元数.copy(出肩四元).invert();
     _电驴腕点.subVectors(_电驴手目标, _电驴肘点).normalize().applyQuaternion(_临时四元数);
-    肘组.quaternion.setFromUnitVectors(_电驴世界正Y, _电驴腕点);
+    出肘四元.setFromUnitVectors(_电驴世界正Y, _电驴腕点);
   }
 
   更新(时间: number, 增量: number, 速度 = 0, 转向角 = 0, 环境?: 受力补偿环境) {
@@ -826,22 +890,27 @@ export abstract class 电驴骑手模型 extends 基类模型 {
     const 跑动速度 = 展示台跑 ? Math.max(26, 有效速度) : 有效速度;
     const 正在跑 = !是死亡 && !是吟唱 && (跑动速度 > 0.6 || 加速中 || 是飞天);
 
-    // 攻击四阶段：0..0.24 猛高举蓄力 -> 0.24..0.72 狂暴出招 -> 0.72..1.0 收势
-    const 攻相01 = 是攻击 ? (环境 ? Math.min(1, this.动作计时 / 0.5) : (this.动作计时 % 0.72) / 0.72) : 0;
+    // 攻击四阶段：0..0.18 从车把平顺抬手蓄力 -> 0.18..0.76 蓄力甩击 -> 0.76..1.00 平顺回把收手（全段 C1 连续无跳变）
+    const 滑 = (v: number) => {
+      const c = Math.max(0, Math.min(1, v));
+      return c * c * (3 - 2 * c);
+    };
+    const 攻相01 = 是攻击 ? (环境 ? Math.min(1, this.动作计时 / 0.64) : (this.动作计时 % 0.96) / 0.96) : 0;
     let 攻蓄力 = 0;
     let 攻出击 = 0;
     let 扫进 = 0;
+    let 攻离把度 = 0;
     if (是攻击) {
-      if (攻相01 < 0.24) {
-        攻蓄力 = Math.sin((攻相01 / 0.24) * Math.PI);
-      } else if (攻相01 < 0.74) {
-        const u = (攻相01 - 0.24) / 0.50;
-        攻出击 = Math.sin(u * Math.PI);
-        扫进 = u;
-      } else {
-        攻出击 = Math.max(0, 1 - (攻相01 - 0.74) / 0.26) * 0.16;
-        扫进 = 1;
-      }
+      攻离把度 = 攻相01 < 0.18
+        ? 滑(攻相01 / 0.18)
+        : 攻相01 < 0.76
+          ? 1.0
+          : 1 - 滑((攻相01 - 0.76) / 0.24);
+      攻蓄力 = 攻相01 < 0.30 ? Math.sin((攻相01 / 0.30) * Math.PI) : 0;
+      攻出击 = 攻相01 >= 0.22 && 攻相01 <= 0.80
+        ? Math.pow(Math.sin(((攻相01 - 0.22) / 0.58) * Math.PI), 0.88)
+        : 0;
+      扫进 = 攻相01 <= 0.22 ? 0 : 攻相01 >= 0.76 ? 1 : 滑((攻相01 - 0.22) / 0.54);
     }
 
     const 重创 = this.步进重创状态(dt);
@@ -911,10 +980,10 @@ export abstract class 电驴骑手模型 extends 基类模型 {
     }
     if (重创.激活) 目标翘头 += 0.42 * 重创.包络;
 
-    // 贴地高与悬空/复位弧线
+    // 贴地高与悬空/复位弧线（仅对非地形的动作抬高量做阻尼平滑，保证轮胎贴地不延迟穿模）
     const 后地高 = 是否腾空 ? 0 : 获取局部地面高度(0, 规.后轴Z * k, 环境);
     const 前地高 = 是否腾空 ? 0 : 获取局部地面高度(0, 规.前轴Z * k, 环境);
-    let 车高Y = 后地高;
+    let 目标动作抬高Y = 0;
     let 复横X = 0;
     let 复转Y = 0;
 
@@ -923,75 +992,90 @@ export abstract class 电驴骑手模型 extends 基类模型 {
       const 最小抬 = Math.atan2(Math.max(0, 坡高差 + 0.01), (规.前轴Z - 规.后轴Z) * k);
       目标翘头 = Math.max(目标翘头, Math.min(0.48, 最小抬));
     }
-    const 翘头角 = this.翘头弹簧.更新(目标翘头, dt, 210, 14.0, 1.32);
+    const 翘头角 = this.翘头弹簧.更新(目标翘头, dt, 185, 19.0, 1.32);
     this.翘头枢组.rotation.x = -翘头角;
     if (翘头角 > 0.72) {
-      车高Y += (翘头角 - 0.72) * 0.16 * k;
+      目标动作抬高Y += (翘头角 - 0.72) * 0.16 * k;
     }
 
     if (是死亡) {
-      车高Y += Math.sin(Math.min(Math.PI * 0.5, Math.abs(车身歪角))) * 0.44 * k;
+      目标动作抬高Y += Math.sin(Math.min(Math.PI * 0.5, Math.abs(车身歪角))) * 0.44 * k;
     } else if (是吟唱) {
-      车高Y += (0.28 + Math.sin(t * 3.0) * 0.06) * k;
+      目标动作抬高Y += (0.28 + Math.sin(t * 3.0) * 0.06) * k;
     } else if (是飞天) {
-      车高Y += (Math.max(0.75, 环境?.飞行高度 ?? 0.96) + Math.sin(t * 5.0) * 0.14) * k;
+      目标动作抬高Y += (Math.max(0.75, 环境?.飞行高度 ?? 0.96) + Math.sin(t * 5.0) * 0.14) * k;
     } else if (是复位) {
       if (复相 < 0.68) {
         const p = 复相 / 0.68;
         const e = p * p * (3 - 2 * p);
         if (!环境) {
           复横X = -1.75 * k * (1 - e);
-          车高Y += Math.sin(p * Math.PI) * 1.72 * k;
+          目标动作抬高Y += Math.sin(p * Math.PI) * 1.72 * k;
         }
         复转Y = (1 - p) * Math.PI * 2;
       } else {
         const e = (复相 - 0.68) / 0.32;
-        车高Y += Math.abs(Math.sin(e * Math.PI * 2)) * (1 - e) * 0.34 * k;
+        目标动作抬高Y += Math.abs(Math.sin(e * Math.PI * 2)) * (1 - e) * 0.34 * k;
       }
     } else if (是撞车) {
-      车高Y += Math.abs(Math.sin(t * 17)) * 0.36 * k;
+      目标动作抬高Y += Math.abs(Math.sin(t * 17)) * 0.36 * k;
     } else if (是冲线) {
-      车高Y += Math.abs(Math.sin(t * 10.5)) * 0.24 * k;
+      目标动作抬高Y += Math.abs(Math.sin(t * 10.5)) * 0.24 * k;
     } else if (是笑话) {
-      车高Y += Math.abs(Math.sin(t * 14)) * 0.06 * k;
+      目标动作抬高Y += Math.abs(Math.sin(t * 14)) * 0.06 * k;
     } else if (是跳舞) {
-      车高Y += Math.abs(Math.sin(t * 8.4)) * 0.08 * k;
+      目标动作抬高Y += Math.abs(Math.sin(t * 8.4)) * 0.08 * k;
     } else if (是嘲讽) {
-      车高Y += Math.abs(Math.sin(t * 18)) * 0.024 * k;
+      目标动作抬高Y += Math.abs(Math.sin(t * 18)) * 0.024 * k;
     } else if (是侧攻) {
-      车高Y += 攻出击 * 0.14 * k;
+      目标动作抬高Y += 攻出击 * 0.14 * k;
     } else if (是普攻) {
-      车高Y += 攻出击 * 0.08 * k;
+      目标动作抬高Y += 攻出击 * 0.08 * k;
     }
-    if (重创.激活) 车高Y += 重创.扁压 * 0.26 * k;
+    if (重创.激活) 目标动作抬高Y += 重创.扁压 * 0.26 * k;
+
+    const 平滑系数中 = this.骨骼首帧已同步 ? 1 - Math.exp(-12 * dt) : 1;
+    if (!this.骨骼首帧已同步) this.抬高Y弹簧.重置(目标动作抬高Y);
+    const 动作抬高Y = this.骨骼首帧已同步 ? this.抬高Y弹簧.更新(目标动作抬高Y, dt, 144, 24, 3.0) : 目标动作抬高Y;
+    const 车高Y = 后地高 + 动作抬高Y;
 
     const 攻横X = 是侧攻 ? (-攻向 * 0.22 * 攻蓄力 + 攻向 * 0.68 * 攻出击) * k : 0;
     const 创横X = 重创.激活 ? 重创.推向 * 0.28 * 重创.包络 * k : 0;
     const 创转Y = 重创.激活 ? 重创.推向 * 0.42 * 重创.包络 : 0;
     const 普攻冲Z = 是普攻 ? (-0.16 * 攻蓄力 + 0.54 * 攻出击) * k : 0;
-    const 冲Z = ((是大喷 || 有氨气加速) ? (0.40 + Math.sin(t * 20) * 0.05) * k : 是双喷 ? 0.24 * k : 是小喷 ? 0.14 * k : 0) + 普攻冲Z;
+    const 目标冲Z = ((是大喷 || 有氨气加速) ? (0.40 + Math.sin(t * 20) * 0.05) * k : 是双喷 ? 0.24 * k : 是小喷 ? 0.14 * k : 0) + 普攻冲Z;
+    const 目标车X = 复横X + 攻横X + 创横X;
+    if (!this.骨骼首帧已同步) {
+      this.车体X弹簧.重置(目标车X);
+      this.车体Z弹簧.重置(目标冲Z);
+    }
+    const 车位置X = this.骨骼首帧已同步 ? this.车体X弹簧.更新(目标车X, dt, 144, 24, 3.0) : 目标车X;
+    const 车位置Z = this.骨骼首帧已同步 ? this.车体Z弹簧.更新(目标冲Z, dt, 144, 24, 2.0) : 目标冲Z;
 
-    this.车体总枢.position.set(复横X + 攻横X + 创横X, 车高Y, 冲Z);
+    this.车体总枢.position.set(车位置X, 车高Y, 车位置Z);
     this.车体总枢.rotation.set(
       0,
       复转Y + 创转Y + (是侧攻 ? -攻向 * 0.22 * 攻蓄力 + 攻向 * 0.34 * 攻出击 : 0),
       车身歪角
     );
     if (重创.激活) {
-      this.车体总枢.scale.set(1 + 重创.扁压 * 0.24, 1 - 重创.扁压 * 0.24, 1 + 重创.扁压 * 0.14);
+      _电驴目标向量.set(1 + 重创.扁压 * 0.24, 1 - 重创.扁压 * 0.24, 1 + 重创.扁压 * 0.14);
     } else if (加速中) {
       const 拉Z = 是大喷 ? 1.14 : 是双喷 ? 1.08 : 1.04;
       const 挤X = 是大喷 ? 0.94 : 0.97;
-      this.车体总枢.scale.set(挤X, 1.0, 拉Z);
+      _电驴目标向量.set(挤X, 1.0, 拉Z);
     } else if (是普攻) {
-      this.车体总枢.scale.set(1 - 0.04 * 攻出击, 1 + 0.03 * 攻蓄力, 1 + 0.09 * 攻出击);
+      _电驴目标向量.set(1 - 0.04 * 攻出击, 1 + 0.03 * 攻蓄力, 1 + 0.09 * 攻出击);
     } else {
-      this.车体总枢.scale.set(1, 1, 1);
+      _电驴目标向量.set(1, 1, 1);
     }
+    this.平滑车体缩放.lerp(_电驴目标向量, 平滑系数中);
+    this.车体总枢.scale.copy(this.平滑车体缩放);
 
     // 前减震下压伸缩：翘头离地时前叉伸长弹开，急刹狠狠压到底
-    const 减震缩 = 是急刹 ? -0.10 * k : 翘头角 > 0.20 ? 0.06 * k : 重创.激活 ? -0.07 * 重创.扁压 * k : 是冲线 ? 0.05 * k : 0;
-    this.前叉减震组.position.y = 减震缩;
+    const 目标减震缩 = 是急刹 ? -0.10 * k : 翘头角 > 0.20 ? 0.06 * k : 重创.激活 ? -0.07 * 重创.扁压 * k : 是冲线 ? 0.05 * k : 0;
+    if (!this.骨骼首帧已同步) this.减震Y弹簧.重置(目标减震缩);
+    this.前叉减震组.position.y = this.骨骼首帧已同步 ? this.减震Y弹簧.更新(目标减震缩, dt, 169, 26, 0.5) : 目标减震缩;
 
     // 漂移触点贴地判断（翘头时前轮离地不冒烟，只有后轮贴地飙火花）
     if (this.漂移触点组.length >= 2) {
@@ -1025,59 +1109,122 @@ export abstract class 电驴骑手模型 extends 基类模型 {
               ? 0.14 * k
               : 0;
     const 俯冲缩Z = 是大喷 ? 0.16 * k : 是双喷 ? 0.10 * k : 是小喷 ? 0.06 * k : 是急刹 ? -0.08 * k : 是普攻 ? 0.14 * 攻出击 * k : 0;
+    const 骨平 = this.骨骼首帧已同步 ? 1 - Math.exp(-13 * dt) : 1;
+    const 目标骑位X = 惯性态.离心甩 * 0.04 * k + (是侧攻 ? 攻向 * 0.16 * 攻出击 * k : 0) + (是跳舞 ? Math.sin(t * 8.4) * 0.06 * k : 0);
+    const 目标骑位Y = 规.座高 * k + 起步抖Y + 站起高 - (是大喷 ? 0.05 * k : 0) - 0.06 * k * 亡倒;
+    const 目标骑位Z = 规.座Z * k + 俯冲缩Z;
+    if (!this.骨骼首帧已同步) {
+      this.骑手位X弹簧.重置(目标骑位X);
+      this.骑手位Y弹簧.重置(目标骑位Y);
+      this.骑手位Z弹簧.重置(目标骑位Z);
+    }
     this.骑手根组.position.set(
-      惯性态.离心甩 * 0.04 * k + (是侧攻 ? 攻向 * 0.16 * 攻出击 * k : 0) + (是跳舞 ? Math.sin(t * 8.4) * 0.06 * k : 0),
-      规.座高 * k + 起步抖Y + 站起高 - (是大喷 ? 0.05 * k : 0) - 0.06 * k * 亡倒,
-      规.座Z * k + 俯冲缩Z
-    );
-    this.骑手根组.rotation.set(
-      亡态 ? 0.22 * 亡倒 : 是冲线 ? -0.10 : 是大喷 ? 0.24 : 是双喷 ? 0.14 : 是普攻 ? 0.18 * 攻出击 : 0,
-      亡态 ? 0.25 * 亡倒 : 车头角 * 0.18 + (是嘲讽 ? Math.sin(t * 5.2) * 0.16 : 0),
-      亡态 ? 0.18 * 亡倒 : 惯性态.离心甩 * 0.08 + 侧偏 * 0.12 + (是侧攻 ? -攻向 * 0.22 * 攻出击 : 0) + (是跳舞 ? Math.sin(t * 8.4) * 0.18 : 0)
+      this.骨骼首帧已同步 ? this.骑手位X弹簧.更新(目标骑位X, dt, 121, 22, 2.0) : 目标骑位X,
+      this.骨骼首帧已同步 ? this.骑手位Y弹簧.更新(目标骑位Y, dt, 121, 22, 3.0) : 目标骑位Y,
+      this.骨骼首帧已同步 ? this.骑手位Z弹簧.更新(目标骑位Z, dt, 121, 22, 2.0) : 目标骑位Z
     );
 
+    const 目标骑角X = 亡态 ? 0.22 * 亡倒 : 是冲线 ? -0.10 : 是大喷 ? 0.24 : 是双喷 ? 0.14 : 是普攻 ? 0.18 * 攻出击 : 0;
+    const 目标骑角Y = 亡态 ? 0.25 * 亡倒 : 车头角 * 0.18 + (是嘲讽 ? Math.sin(t * 5.2) * 0.16 : 0);
+    const 目标骑角Z = 亡态 ? 0.18 * 亡倒 : 惯性态.离心甩 * 0.08 + 侧偏 * 0.12 + (是侧攻 ? -攻向 * 0.22 * 攻出击 : 0) + (是跳舞 ? Math.sin(t * 8.4) * 0.18 : 0);
+    if (!this.骨骼首帧已同步) {
+      this.骑手角X弹簧.重置(目标骑角X);
+      this.骑手角Y弹簧.重置(目标骑角Y);
+      this.骑手角Z弹簧.重置(目标骑角Z);
+    }
+    this.骑手根组.rotation.set(
+      this.骨骼首帧已同步 ? this.骑手角X弹簧.更新(目标骑角X, dt, 121, 22, 3.2) : 目标骑角X,
+      this.骨骼首帧已同步 ? this.骑手角Y弹簧.更新(目标骑角Y, dt, 144, 24, 3.2) : 目标骑角Y,
+      this.骨骼首帧已同步 ? this.骑手角Z弹簧.更新(目标骑角Z, dt, 121, 22, 3.2) : 目标骑角Z
+    );
+
+    let 左大X = 0.18;
+    let 左大Y = 0.24;
+    let 左大Z = 0.08;
+    let 左小X = -0.14;
+    let 右大X = 0.18;
+    let 右大Y = -0.24;
+    let 右大Z = -0.08;
+    let 右小X = -0.14;
     if (亡态) {
-      this.左大腿枢.rotation.set(0.84 + 0.11 * 亡倒, 0.42 + 0.03 * 亡倒, 0.16 + 0.12 * 亡倒);
-      this.左小腿枢.rotation.set(-0.80 + 0.15 * 亡倒, 0, 0);
-      this.右大腿枢.rotation.set(0.18 + 0.24 * 亡倒, -0.22 - 0.13 * 亡倒, -0.06 - 0.16 * 亡倒);
-      this.右小腿枢.rotation.set(-0.14 - 0.21 * 亡倒, 0, 0);
+      左大X = 0.84 + 0.11 * 亡倒;
+      左大Y = 0.42 + 0.03 * 亡倒;
+      左大Z = 0.16 + 0.12 * 亡倒;
+      左小X = -0.80 + 0.15 * 亡倒;
+      右大X = 0.18 + 0.24 * 亡倒;
+      右大Y = -0.22 - 0.13 * 亡倒;
+      右大Z = -0.06 - 0.16 * 亡倒;
+      右小X = -0.14 - 0.21 * 亡倒;
     } else if (是吟唱) {
-      this.左大腿枢.rotation.set(0.56, 0.22, 0.10);
-      this.左小腿枢.rotation.set(-0.56, 0, 0);
-      this.右大腿枢.rotation.set(0.56, -0.22, -0.10);
-      this.右小腿枢.rotation.set(-0.56, 0, 0);
+      左大X = 0.56;
+      左大Y = 0.22;
+      左大Z = 0.10;
+      左小X = -0.56;
+      右大X = 0.56;
+      右大Y = -0.22;
+      右大Z = -0.10;
+      右小X = -0.56;
     } else if (是飞天) {
       const 蹬左 = Math.sin(t * 18) * 0.42;
-      this.左大腿枢.rotation.set(0.32 + 蹬左, 0.24, 0.12);
-      this.左小腿枢.rotation.set(-0.42 - 蹬左, 0, 0);
-      this.右大腿枢.rotation.set(0.32 - 蹬左, -0.24, -0.12);
-      this.右小腿枢.rotation.set(-0.42 + 蹬左, 0, 0);
+      左大X = 0.32 + 蹬左;
+      左大Y = 0.24;
+      左大Z = 0.12;
+      左小X = -0.42 - 蹬左;
+      右大X = 0.32 - 蹬左;
+      右大Y = -0.24;
+      右大Z = -0.12;
+      右小X = -0.42 + 蹬左;
     } else if (是冲线 || (是侧攻 && 攻出击 > 0.25)) {
       const 微屈 = 是冲线 ? 1.26 : 0.65;
-      this.左大腿枢.rotation.set(微屈, 0.18, 0.08);
-      this.左小腿枢.rotation.set(-微屈 * 0.95, 0, 0);
-      this.右大腿枢.rotation.set(微屈, -0.18, -0.08);
-      this.右小腿枢.rotation.set(-微屈 * 0.95, 0, 0);
+      左大X = 微屈;
+      左大Y = 0.18;
+      左大Z = 0.08;
+      左小X = -微屈 * 0.95;
+      右大X = 微屈;
+      右大Y = -0.18;
+      右大Z = -0.08;
+      右小X = -微屈 * 0.95;
     } else if (是急刹) {
-      this.左大腿枢.rotation.set(0.46, 0.36, 0.16);
-      this.左小腿枢.rotation.set(-0.78, 0, 0);
-      this.右大腿枢.rotation.set(0.46, -0.36, -0.16);
-      this.右小腿枢.rotation.set(-0.78, 0, 0);
+      左大X = 0.46;
+      左大Y = 0.36;
+      左大Z = 0.16;
+      左小X = -0.78;
+      右大X = 0.46;
+      右大Y = -0.36;
+      右大Z = -0.16;
+      右小X = -0.78;
     } else if (!正在跑 && !是打晕 && !是撞车) {
       // 待机：左脚伸下去撑在地面上稳住车身，右脚稳踩踏板
-      this.左大腿枢.rotation.set(0.84, 0.42, 0.16);
-      this.左小腿枢.rotation.set(-0.80, 0, 0);
-      this.右大腿枢.rotation.set(0.18, -0.22, -0.06);
-      this.右小腿枢.rotation.set(-0.14, 0, 0);
+      左大X = 0.84;
+      左大Y = 0.42;
+      左大Z = 0.16;
+      左小X = -0.80;
+      右大X = 0.18;
+      右大Y = -0.22;
+      右大Z = -0.06;
+      右小X = -0.14;
     } else {
       const 压膝外展 = Math.max(0, 侧偏) * 0.36;
       const 压膝内扣 = Math.max(0, -侧偏) * 0.36;
       const 趴蹲膝 = 是大喷 ? 0.14 : 0;
-      this.左大腿枢.rotation.set(0.18 - 趴蹲膝, 0.24 + 压膝外展, 0.08 + 压膝外展 * 0.35);
-      this.左小腿枢.rotation.set(-0.14 + 趴蹲膝 * 1.4, 0, 0);
-      this.右大腿枢.rotation.set(0.18 - 趴蹲膝, -0.24 - 压膝内扣, -0.08 - 压膝内扣 * 0.35);
-      this.右小腿枢.rotation.set(-0.14 + 趴蹲膝 * 1.4, 0, 0);
+      左大X = 0.18 - 趴蹲膝;
+      左大Y = 0.24 + 压膝外展;
+      左大Z = 0.08 + 压膝外展 * 0.35;
+      左小X = -0.14 + 趴蹲膝 * 1.4;
+      右大X = 0.18 - 趴蹲膝;
+      右大Y = -0.24 - 压膝内扣;
+      右大Z = -0.08 - 压膝内扣 * 0.35;
+      右小X = -0.14 + 趴蹲膝 * 1.4;
     }
+    const 腿平 = this.骨骼首帧已同步 ? 1 - Math.exp(-14 * dt) : 1;
+    this.平滑左大腿四元.slerp(_电驴目标四元.setFromEuler(_电驴目标欧拉.set(左大X, 左大Y, 左大Z)), 腿平);
+    this.平滑左小腿四元.slerp(_电驴目标四元.setFromEuler(_电驴目标欧拉.set(左小X, 0, 0)), 腿平);
+    this.平滑右大腿四元.slerp(_电驴目标四元.setFromEuler(_电驴目标欧拉.set(右大X, 右大Y, 右大Z)), 腿平);
+    this.平滑右小腿四元.slerp(_电驴目标四元.setFromEuler(_电驴目标欧拉.set(右小X, 0, 0)), 腿平);
+    this.左大腿枢.quaternion.copy(this.平滑左大腿四元);
+    this.左小腿枢.quaternion.copy(this.平滑左小腿四元);
+    this.右大腿枢.quaternion.copy(this.平滑右大腿四元);
+    this.右小腿枢.quaternion.copy(this.平滑右小腿四元);
 
     // 上身俯倾
     let 上身X = 亡态
@@ -1114,111 +1261,174 @@ export abstract class 电驴骑手模型 extends 基类模型 {
             ? Math.sin(t * 8.4) * 0.32
             : 车头角 * 0.24;
     const 上身Z = 车身歪角 * (是死亡 ? 0.15 : 0.45) + 惯性态.离心甩 * 0.12 + (是侧攻 ? 攻向 * 0.22 * 攻蓄力 - 攻向 * 0.22 * 攻出击 : 0) + (是跳舞 ? Math.sin(t * 8.4) * 0.22 : 0);
-    this.上身枢.rotation.set(上身X, 上身Y, 上身Z);
+    const 上身刚度 = 是攻击 ? 169 : 121;
+    const 上身阻尼 = 是攻击 ? 26 : 22;
+    if (!this.骨骼首帧已同步) {
+      this.上身角X弹簧.重置(上身X);
+      this.上身角Y弹簧.重置(上身Y);
+      this.上身角Z弹簧.重置(上身Z);
+    }
+    this.上身枢.rotation.set(
+      this.骨骼首帧已同步 ? this.上身角X弹簧.更新(上身X, dt, 上身刚度, 上身阻尼, 3.2) : 上身X,
+      this.骨骼首帧已同步 ? this.上身角Y弹簧.更新(上身Y, dt, 上身刚度, 上身阻尼, 3.2) : 上身Y,
+      this.骨骼首帧已同步 ? this.上身角Z弹簧.更新(上身Z, dt, 上身刚度, 上身阻尼, 3.2) : 上身Z
+    );
 
     if (亡态) {
-      this.头部枢.rotation.set(-0.18 * 亡蓄 + 0.38 * 亡倒, -0.45 * 亡倒, 0.30 * 亡倒);
+      _电驴目标欧拉.set(-0.18 * 亡蓄 + 0.38 * 亡倒, -0.45 * 亡倒, 0.30 * 亡倒);
     } else if (是吟唱) {
-      this.头部枢.rotation.set(-0.36 + Math.sin(t * 3.0) * 0.08, Math.sin(t * 2.2) * 0.12, 0);
+      _电驴目标欧拉.set(-0.36 + Math.sin(t * 3.0) * 0.08, Math.sin(t * 2.2) * 0.12, 0);
     } else if (是打晕 || 是撞车) {
-      this.头部枢.rotation.set(Math.sin(t * 16) * 0.36, Math.cos(t * 13) * 0.58, Math.sin(t * 18) * 0.44);
+      _电驴目标欧拉.set(Math.sin(t * 16) * 0.36, Math.cos(t * 13) * 0.58, Math.sin(t * 18) * 0.44);
     } else if (重创.激活) {
-      this.头部枢.rotation.set(重创.扁压 * 0.46, 重创.推向 * 0.58 * 重创.包络, -重创.推向 * 0.54 * 重创.包络 + 重创.震波 * 0.34);
+      _电驴目标欧拉.set(重创.扁压 * 0.46, 重创.推向 * 0.58 * 重创.包络, -重创.推向 * 0.54 * 重创.包络 + 重创.震波 * 0.34);
     } else if (是冲线) {
-      this.头部枢.rotation.set(-0.26 + Math.sin(t * 12) * 0.16, Math.sin(t * 6) * 0.34, Math.cos(t * 12) * 0.18);
+      _电驴目标欧拉.set(-0.26 + Math.sin(t * 12) * 0.16, Math.sin(t * 6) * 0.34, Math.cos(t * 12) * 0.18);
     } else if (是笑话) {
-      this.头部枢.rotation.set(-0.32 + Math.sin(t * 14) * 0.20, Math.sin(t * 7) * 0.22, Math.cos(t * 14) * 0.14);
+      _电驴目标欧拉.set(-0.32 + Math.sin(t * 14) * 0.20, Math.sin(t * 7) * 0.22, Math.cos(t * 14) * 0.14);
     } else if (是嘲讽) {
-      this.头部枢.rotation.set(0.14 + Math.sin(t * 5.2) * 0.12, -0.35 + Math.sin(t * 5.2) * 0.18, 0.18);
+      _电驴目标欧拉.set(0.14 + Math.sin(t * 5.2) * 0.12, -0.35 + Math.sin(t * 5.2) * 0.18, 0.18);
     } else if (是跳舞) {
-      this.头部枢.rotation.set(Math.sin(t * 16.8) * 0.16, Math.sin(t * 8.4) * 0.28, -Math.sin(t * 8.4) * 0.22);
+      _电驴目标欧拉.set(Math.sin(t * 16.8) * 0.16, Math.sin(t * 8.4) * 0.28, -Math.sin(t * 8.4) * 0.22);
     } else {
-      this.头部枢.rotation.set(
+      _电驴目标欧拉.set(
         -上身X * 0.74,
         车头角 * 0.45 + (是侧攻 ? 攻向 * 0.48 * 攻出击 : 0),
         -上身Z * 0.48
       );
     }
+    this.平滑头部四元.slerp(_电驴目标四元.setFromEuler(_电驴目标欧拉), 骨平);
+    this.头部枢.quaternion.copy(this.平滑头部四元);
 
-    // 双臂控制
+    // 双臂控制：先基于平滑后的上身实时算出把立握持 IK，再与自由动作四元数平顺混合（转弯零滞后、切招零跳变）
     const 上臂 = 规.上臂长 * k;
     const 前臂 = 规.前臂长 * k;
-    if (亡态) {
-      this.求解握把手臂(1, this.左肩枢, this.左肘枢, this.左手把挂点, 上臂, 前臂);
-      this.求解握把手臂(-1, this.右肩枢, this.右肘枢, this.右手把挂点, 上臂, 前臂);
-      const 混 = Math.min(1, 亡态.倒);
-      _电驴死欧拉.set(0.55 * 亡倒 - 0.30 * 亡蓄, 0.22 * 亡倒, -0.62 * 亡倒);
-      _电驴死四元.setFromEuler(_电驴死欧拉);
-      this.左肩枢.quaternion.slerp(_电驴死四元, 混);
-      _电驴死欧拉.set(-0.35 * 亡倒, 0, 0);
-      _电驴死四元.setFromEuler(_电驴死欧拉);
-      this.左肘枢.quaternion.slerp(_电驴死四元, 混);
+    this.计算握把手臂目标(1, this.左肩枢, this.左手把挂点, 上臂, 前臂, _左把肩四元, _左把肘四元);
+    this.计算握把手臂目标(-1, this.右肩枢, this.右手把挂点, 上臂, 前臂, _右把肩四元, _右把肘四元);
 
-      _电驴死欧拉.set(0.42 * 亡倒 - 0.30 * 亡蓄, -0.18 * 亡倒, 0.52 * 亡倒);
-      _电驴死四元.setFromEuler(_电驴死欧拉);
-      this.右肩枢.quaternion.slerp(_电驴死四元, 混);
-      _电驴死欧拉.set(-0.28 * 亡倒, 0, 0);
-      _电驴死四元.setFromEuler(_电驴死欧拉);
-      this.右肘枢.quaternion.slerp(_电驴死四元, 混);
+    let 目标左离把 = 0;
+    let 目标右离把 = 0;
+    if (亡态) {
+      const 混 = Math.min(1, 亡态.倒);
+      目标左离把 = 混;
+      目标右离把 = 混;
+      _左自由肩目标.setFromEuler(_电驴死欧拉.set(0.55 * 亡倒 - 0.30 * 亡蓄, 0.22 * 亡倒, -0.62 * 亡倒));
+      _左自由肘目标.setFromEuler(_电驴死欧拉.set(-0.35 * 亡倒, 0, 0));
+      _右自由肩目标.setFromEuler(_电驴死欧拉.set(0.42 * 亡倒 - 0.30 * 亡蓄, -0.18 * 亡倒, 0.52 * 亡倒));
+      _右自由肘目标.setFromEuler(_电驴死欧拉.set(-0.28 * 亡倒, 0, 0));
     } else if (是吟唱) {
+      目标左离把 = 1;
+      目标右离把 = 1;
       const 振 = Math.sin(t * 3.6) * 0.12;
-      this.左肩枢.rotation.set(-0.32, 0.15, -2.56 + 振);
-      this.左肘枢.rotation.set(-0.38, 0, 0);
-      this.右肩枢.rotation.set(-0.32, -0.15, 2.56 - 振);
-      this.右肘枢.rotation.set(-0.38, 0, 0);
+      _左自由肩目标.setFromEuler(_电驴目标欧拉.set(-0.32, 0.15, -2.56 + 振));
+      _左自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.38, 0, 0));
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(-0.32, -0.15, 2.56 - 振));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.38, 0, 0));
     } else if (重创.激活) {
-      this.左肩枢.rotation.set(-0.55, 0.3, -1.15 * 重创.包络 - 重创.震波 * 0.4);
-      this.左肘枢.rotation.set(-0.45, 0, 0);
-      this.右肩枢.rotation.set(-0.55, -0.3, 1.15 * 重创.包络 + 重创.震波 * 0.4);
-      this.右肘枢.rotation.set(-0.45, 0, 0);
+      目标左离把 = 1;
+      目标右离把 = 1;
+      _左自由肩目标.setFromEuler(_电驴目标欧拉.set(-0.55, 0.3, -1.15 * 重创.包络 - 重创.震波 * 0.4));
+      _左自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.45, 0, 0));
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(-0.55, -0.3, 1.15 * 重创.包络 + 重创.震波 * 0.4));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.45, 0, 0));
     } else if (是打晕 || 是撞车) {
-      this.左肩枢.rotation.set(0.6 + Math.sin(t * 18) * 0.7, 0.25, -0.75);
-      this.左肘枢.rotation.set(-0.9, 0, 0);
-      this.右肩枢.rotation.set(0.6 - Math.sin(t * 18) * 0.7, -0.25, 0.75);
-      this.右肘枢.rotation.set(-0.9, 0, 0);
+      目标左离把 = 1;
+      目标右离把 = 1;
+      _左自由肩目标.setFromEuler(_电驴目标欧拉.set(0.6 + Math.sin(t * 18) * 0.7, 0.25, -0.75));
+      _左自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.9, 0, 0));
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(0.6 - Math.sin(t * 18) * 0.7, -0.25, 0.75));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.9, 0, 0));
     } else if (是冲线) {
-      this.左肩枢.rotation.set(0.15, 0.1, -0.42 + Math.sin(t * 16) * 0.28);
-      this.左肘枢.rotation.set(-0.35 + Math.cos(t * 16) * 0.22, 0, 0);
-      this.右肩枢.rotation.set(0.15, -0.1, 0.42 - Math.sin(t * 16) * 0.28);
-      this.右肘枢.rotation.set(-0.35 - Math.cos(t * 16) * 0.22, 0, 0);
+      目标左离把 = 1;
+      目标右离把 = 1;
+      _左自由肩目标.setFromEuler(_电驴目标欧拉.set(0.15, 0.1, -0.42 + Math.sin(t * 16) * 0.28));
+      _左自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.35 + Math.cos(t * 16) * 0.22, 0, 0));
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(0.15, -0.1, 0.42 - Math.sin(t * 16) * 0.28));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.35 - Math.cos(t * 16) * 0.22, 0, 0));
     } else if (是嘲讽) {
-      // 左手扶把，右手朝前勾手指挑衅招手
-      this.求解握把手臂(1, this.左肩枢, this.左肘枢, this.左手把挂点, 上臂, 前臂);
-      this.右肩枢.rotation.set(1.18 + Math.sin(t * 9.5) * 0.24, -0.18, 0.34);
-      this.右肘枢.rotation.set(-0.65 - Math.sin(t * 9.5) * 0.45, 0, 0);
+      目标左离把 = 0;
+      目标右离把 = 1;
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(1.18 + Math.sin(t * 9.5) * 0.24, -0.18, 0.34));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.65 - Math.sin(t * 9.5) * 0.45, 0, 0));
     } else if (是笑话) {
-      // 双手拍大腿/狂笑拍把捧腹
-      this.左肩枢.rotation.set(0.82 + Math.sin(t * 14) * 0.28, 0.25, -0.45);
-      this.左肘枢.rotation.set(-1.15 + Math.cos(t * 14) * 0.25, 0, 0);
-      this.右肩枢.rotation.set(0.82 - Math.sin(t * 14) * 0.28, -0.25, 0.45);
-      this.右肘枢.rotation.set(-1.15 - Math.cos(t * 14) * 0.25, 0, 0);
+      目标左离把 = 1;
+      目标右离把 = 1;
+      _左自由肩目标.setFromEuler(_电驴目标欧拉.set(0.82 + Math.sin(t * 14) * 0.28, 0.25, -0.45));
+      _左自由肘目标.setFromEuler(_电驴目标欧拉.set(-1.15 + Math.cos(t * 14) * 0.25, 0, 0));
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(0.82 - Math.sin(t * 14) * 0.28, -0.25, 0.45));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-1.15 - Math.cos(t * 14) * 0.25, 0, 0));
     } else if (是跳舞) {
+      目标左离把 = 1;
+      目标右离把 = 1;
       const 节 = Math.sin(t * 8.4);
-      this.左肩枢.rotation.set(0.35 + 节 * 0.55, 0.15, -0.75 - 节 * 0.55);
-      this.左肘枢.rotation.set(-0.95 + Math.cos(t * 8.4) * 0.35, 0, 0);
-      this.右肩枢.rotation.set(0.35 - 节 * 0.55, -0.15, 0.75 - 节 * 0.55);
-      this.右肘枢.rotation.set(-0.95 - Math.cos(t * 8.4) * 0.35, 0, 0);
+      _左自由肩目标.setFromEuler(_电驴目标欧拉.set(0.35 + 节 * 0.55, 0.15, -0.75 - 节 * 0.55));
+      _左自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.95 + Math.cos(t * 8.4) * 0.35, 0, 0));
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(0.35 - 节 * 0.55, -0.15, 0.75 - 节 * 0.55));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-0.95 - Math.cos(t * 8.4) * 0.35, 0, 0));
     } else if (是普攻) {
-      // 左手死死抓稳左把，右手后拉蓄力然后笔直朝正前方(+Z)猛捅出去！
-      this.求解握把手臂(1, this.左肩枢, this.左肘枢, this.左手把挂点, 上臂, 前臂);
-      this.右肩枢.rotation.set(-0.65 * 攻蓄力 + 1.54 * 攻出击, 0.16 * 攻出击, 0.28 * 攻蓄力 + 0.08 * 攻出击);
-      this.右肘枢.rotation.set(-1.12 * 攻蓄力 - 0.05 * 攻出击, 0, 0);
+      目标左离把 = 0;
+      目标右离把 = 攻离把度;
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(-0.65 * 攻蓄力 + 1.54 * 攻出击, 0.16 * 攻出击, 0.28 * 攻蓄力 + 0.08 * 攻出击));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-1.12 * 攻蓄力 - 0.05 * 攻出击, 0, 0));
     } else if (是左攻) {
-      this.求解握把手臂(-1, this.右肩枢, this.右肘枢, this.右手把挂点, 上臂, 前臂);
-      const 扫弧Y = 攻出击 > 0 ? -(1.05 - 2.15 * 扫进) : 0.45 * 攻蓄力;
+      目标右离把 = 0;
+      目标左离把 = 攻离把度;
+      const 左蓄弧 = 0.52 * 滑(Math.min(1, 攻相01 / 0.20));
+      const 扫弧Y = 左蓄弧 - 1.72 * 扫进;
       const 侧甩Z = 0.36 * 攻蓄力 - 1.12 * 攻出击;
-      this.左肩枢.rotation.set(-0.28 * 攻蓄力, 扫弧Y, 侧甩Z);
-      this.左肘枢.rotation.set(-1.15 * 攻蓄力 - 0.05 * 攻出击, 0, 0);
+      _左自由肩目标.setFromEuler(_电驴目标欧拉.set(-0.28 * 攻蓄力, 扫弧Y, 侧甩Z));
+      _左自由肘目标.setFromEuler(_电驴目标欧拉.set(-1.15 * 攻蓄力 - 0.05 * 攻出击, 0, 0));
     } else if (是右攻) {
-      this.求解握把手臂(1, this.左肩枢, this.左肘枢, this.左手把挂点, 上臂, 前臂);
-      const 扫弧Y = 攻出击 > 0 ? (1.05 - 2.15 * 扫进) : -0.45 * 攻蓄力;
+      目标左离把 = 0;
+      目标右离把 = 攻离把度;
+      const 右蓄弧 = -0.52 * 滑(Math.min(1, 攻相01 / 0.20));
+      const 扫弧Y = 右蓄弧 + 1.72 * 扫进;
       const 侧甩Z = -0.36 * 攻蓄力 + 1.12 * 攻出击;
-      this.右肩枢.rotation.set(-0.28 * 攻蓄力, 扫弧Y, 侧甩Z);
-      this.右肘枢.rotation.set(-1.15 * 攻蓄力 - 0.05 * 攻出击, 0, 0);
-    } else {
-      this.求解握把手臂(1, this.左肩枢, this.左肘枢, this.左手把挂点, 上臂, 前臂);
-      this.求解握把手臂(-1, this.右肩枢, this.右肘枢, this.右手把挂点, 上臂, 前臂);
+      _右自由肩目标.setFromEuler(_电驴目标欧拉.set(-0.28 * 攻蓄力, 扫弧Y, 侧甩Z));
+      _右自由肘目标.setFromEuler(_电驴目标欧拉.set(-1.15 * 攻蓄力 - 0.05 * 攻出击, 0, 0));
     }
+
+    const 臂刚度 = 是攻击 ? 225 : 100;
+    const 臂阻尼 = 是攻击 ? 30 : 20;
+    const 自由臂平 = this.骨骼首帧已同步 ? 1 - Math.exp(-(是攻击 ? 14 : 11) * dt) : 1;
+
+    if (目标左离把 > 0.01) {
+      if (this.左手离把权 < 0.02 || !this.骨骼首帧已同步) {
+        this.平滑左自由肩四元.copy(_左自由肩目标);
+        this.平滑左自由肘四元.copy(_左自由肘目标);
+      } else {
+        this.平滑左自由肩四元.slerp(_左自由肩目标, 自由臂平);
+        this.平滑左自由肘四元.slerp(_左自由肘目标, 自由臂平);
+      }
+    }
+    if (!this.骨骼首帧已同步) this.左离把弹簧.重置(目标左离把);
+    this.左手离把权 = Math.max(0, Math.min(1, this.骨骼首帧已同步 ? this.左离把弹簧.更新(目标左离把, dt, 臂刚度, 臂阻尼, 1.0) : 目标左离把));
+    if (this.左手离把权 < 0.002 && 目标左离把 === 0) {
+      this.左手离把权 = 0;
+      this.左离把弹簧.重置(0);
+    }
+    this.左肩枢.quaternion.copy(_左把肩四元).slerp(this.平滑左自由肩四元, this.左手离把权);
+    this.左肘枢.quaternion.copy(_左把肘四元).slerp(this.平滑左自由肘四元, this.左手离把权);
+
+    if (目标右离把 > 0.01) {
+      if (this.右手离把权 < 0.02 || !this.骨骼首帧已同步) {
+        this.平滑右自由肩四元.copy(_右自由肩目标);
+        this.平滑右自由肘四元.copy(_右自由肘目标);
+      } else {
+        this.平滑右自由肩四元.slerp(_右自由肩目标, 自由臂平);
+        this.平滑右自由肘四元.slerp(_右自由肘目标, 自由臂平);
+      }
+    }
+    if (!this.骨骼首帧已同步) this.右离把弹簧.重置(目标右离把);
+    this.右手离把权 = Math.max(0, Math.min(1, this.骨骼首帧已同步 ? this.右离把弹簧.更新(目标右离把, dt, 臂刚度, 臂阻尼, 1.0) : 目标右离把));
+    if (this.右手离把权 < 0.002 && 目标右离把 === 0) {
+      this.右手离把权 = 0;
+      this.右离把弹簧.重置(0);
+    }
+    this.右肩枢.quaternion.copy(_右把肩四元).slerp(this.平滑右自由肩四元, this.右手离把权);
+    this.右肘枢.quaternion.copy(_右把肘四元).slerp(this.平滑右自由肘四元, this.右手离把权);
+
+    this.骨骼首帧已同步 = true;
 
     // -----------------------------------------
     // 世界空间向后拖尾动态残影
@@ -1323,6 +1533,7 @@ export abstract class 电驴骑手模型 extends 基类模型 {
       攻相01,
       攻蓄力,
       攻出击,
+      攻离把度,
       是复位,
       复相,
       是死亡,

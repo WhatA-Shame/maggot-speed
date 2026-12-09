@@ -287,6 +287,22 @@ interface 幽火点 {
   速率: number;
 }
 
+interface 音符粒 {
+  组: THREE.Group;
+  材质列表: THREE.MeshBasicMaterial[];
+  相位: number;
+  道偏X: number;
+  道偏Y: number;
+  速: number;
+  旋速: number;
+}
+
+interface 音浪圈 {
+  环: THREE.Mesh;
+  材质: THREE.MeshBasicMaterial;
+  相位: number;
+}
+
 const _临时位 = new THREE.Vector3();
 const _临时旋 = new THREE.Quaternion();
 const _临时后 = new THREE.Vector3();
@@ -323,6 +339,12 @@ export class 纸札弟模型 extends 基类模型 {
 
   private 眩晕符环!: THREE.Group;
   private 幽火群: 幽火点[] = [];
+  private 唢呐枢!: THREE.Group;
+  private 唢呐碗枢!: THREE.Group;
+  private 唢呐网格们: THREE.Mesh[] = [];
+  private 唢呐穗枢!: THREE.Group;
+  private 音符池: 音符粒[] = [];
+  private 音浪池: 音浪圈[] = [];
   private 残影队列: 纸人残影槽[] = [];
   private 残影喷发计时 = 0;
 
@@ -1031,6 +1053,211 @@ export class 纸札弟模型 extends 基类模型 {
       });
     }
 
+    // 唢呐与吹奏音符特效（挂在头枢嘴唇处，吹奏时随嘴位精准贴合）
+    this.唢呐枢 = new THREE.Group();
+    this.唢呐枢.name = '纸札弟唢呐';
+    this.唢呐枢.position.set(0, -0.152 * k, 0.260 * k);
+    this.唢呐枢.rotation.x = 0.68;
+    this.唢呐枢.visible = false;
+    this.唢呐网格们 = [];
+
+    const 黄铜材 = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.20,
+      metalness: 0.88,
+    });
+    const 红木杆材 = new THREE.MeshStandardMaterial({
+      color: 0x6b1d12,
+      roughness: 0.38,
+      metalness: 0.12,
+    });
+    const 芦苇哨材 = new THREE.MeshStandardMaterial({
+      color: 0xf5deb3,
+      roughness: 0.65,
+      metalness: 0.04,
+    });
+    const 红绸穗材 = new THREE.MeshStandardMaterial({
+      color: 0xe11d48,
+      roughness: 0.55,
+      metalness: 0.05,
+    });
+
+    const 加唢呐件 = (父: THREE.Object3D, mesh: THREE.Mesh) => {
+      mesh.visible = false;
+      this.唢呐网格们.push(mesh);
+      父.add(mesh);
+    };
+
+    // 扁苇哨片 + 细铜芯子 + 圆形气牌
+    const 哨片 = new THREE.Mesh(
+      创建圆角方体几何(0.024 * k, 0.010 * k, 0.036 * k, 0.004 * k, 3, 2),
+      芦苇哨材
+    );
+    哨片.position.set(0, 0, 0.014 * k);
+    加唢呐件(this.唢呐枢, 哨片);
+
+    const 铜芯子 = new THREE.Mesh(new THREE.CylinderGeometry(0.009 * k, 0.015 * k, 0.075 * k, 12), 黄铜材);
+    铜芯子.rotation.x = Math.PI / 2;
+    铜芯子.position.set(0, 0, 0.062 * k);
+    加唢呐件(this.唢呐枢, 铜芯子);
+
+    const 气牌 = new THREE.Mesh(new THREE.CylinderGeometry(0.034 * k, 0.036 * k, 0.012 * k, 18), 黄铜材);
+    气牌.rotation.x = Math.PI / 2;
+    气牌.position.set(0, 0, 0.095 * k);
+    加唢呐件(this.唢呐枢, 气牌);
+
+    // 红木锥形唢呐杆身 + 7个黑色音孔
+    const 木杆剖面 = [
+      new THREE.Vector2(0.016 * k, 0),
+      new THREE.Vector2(0.022 * k, 0.12 * k),
+      new THREE.Vector2(0.030 * k, 0.25 * k),
+      new THREE.Vector2(0.034 * k, 0.28 * k),
+    ];
+    const 木杆几 = new THREE.LatheGeometry(木杆剖面, 18);
+    木杆几.rotateX(Math.PI / 2);
+    const 木杆 = new THREE.Mesh(木杆几, 红木杆材);
+    木杆.position.set(0, 0, 0.102 * k);
+    木杆.castShadow = true;
+    加唢呐件(this.唢呐枢, 木杆);
+
+    const 音孔环材 = new THREE.MeshBasicMaterial({ color: 0x111115 });
+    for (let hi = 0; hi < 7; hi++) {
+      const hz = (0.145 + hi * 0.032) * k;
+      const hy = (0.018 + hi * 0.0020) * k;
+      const 音孔 = new THREE.Mesh(new THREE.CylinderGeometry(0.005 * k, 0.005 * k, 0.006 * k, 8), 音孔环材);
+      音孔.position.set(0, hy, hz);
+      加唢呐件(this.唢呐枢, 音孔);
+    }
+
+    // 上下黄铜箍环
+    for (const cz of [0.110 * k, 0.376 * k]) {
+      const 铜箍 = new THREE.Mesh(new THREE.TorusGeometry(0.024 * k, 0.005 * k, 8, 16), 黄铜材);
+      铜箍.position.set(0, 0, cz);
+      加唢呐件(this.唢呐枢, 铜箍);
+    }
+
+    // 喇叭铜碗（会随吹奏节奏微微鼓胀发声）
+    this.唢呐碗枢 = new THREE.Group();
+    this.唢呐碗枢.position.set(0, 0, 0.378 * k);
+    this.唢呐枢.add(this.唢呐碗枢);
+
+    const 铜碗剖面 = [
+      new THREE.Vector2(0.033 * k, 0),
+      new THREE.Vector2(0.044 * k, 0.045 * k),
+      new THREE.Vector2(0.068 * k, 0.095 * k),
+      new THREE.Vector2(0.118 * k, 0.140 * k),
+      new THREE.Vector2(0.146 * k, 0.155 * k),
+      new THREE.Vector2(0.140 * k, 0.162 * k),
+      new THREE.Vector2(0.108 * k, 0.140 * k),
+      new THREE.Vector2(0.028 * k, 0.015 * k),
+    ];
+    const 铜碗几 = new THREE.LatheGeometry(铜碗剖面, 24);
+    铜碗几.rotateX(Math.PI / 2);
+    const 铜碗 = new THREE.Mesh(铜碗几, 黄铜材);
+    铜碗.castShadow = true;
+    加唢呐件(this.唢呐碗枢, 铜碗);
+
+    // 铜碗挂着的红绸穗子
+    this.唢呐穗枢 = new THREE.Group();
+    this.唢呐穗枢.position.set(0, -0.034 * k, 0.382 * k);
+    this.唢呐枢.add(this.唢呐穗枢);
+    const 穗结 = new THREE.Mesh(new THREE.SphereGeometry(0.014 * k, 8, 8), 红绸穗材);
+    const 穗须 = new THREE.Mesh(new THREE.ConeGeometry(0.022 * k, 0.125 * k, 10), 红绸穗材);
+    穗须.position.y = -0.072 * k;
+    加唢呐件(this.唢呐穗枢, 穗结);
+    加唢呐件(this.唢呐穗枢, 穗须);
+
+    this.头枢.add(this.唢呐枢);
+
+    // 吹唢呐非导出音浪光圈与立体飘飞音符池
+    this.音浪池 = [];
+    for (let i = 0; i < 4; i++) {
+      const 圈材 = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xfacc15 : 0x2dd4bf,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const 圈 = new THREE.Mesh(new THREE.TorusGeometry(0.15 * k, 0.018 * k, 8, 28), 圈材);
+      圈.visible = false;
+      this.标记非导出特效(圈);
+      this.唢呐碗枢.add(圈);
+      this.音浪池.push({ 环: 圈, 材质: 圈材, 相位: i * 0.25 });
+    }
+
+    this.音符池 = [];
+    const 音符色表 = [0xfacc15, 0x2dd4bf, 0xfb7185, 0xfef08a];
+    const 单头几 = new THREE.SphereGeometry(0.056 * k, 12, 10);
+    const 杆几 = new THREE.CylinderGeometry(0.014 * k, 0.014 * k, 0.21 * k, 8);
+    const 旗形 = new THREE.Shape();
+    旗形.moveTo(0, 0);
+    旗形.quadraticCurveTo(0.095 * k, -0.02 * k, 0.085 * k, -0.105 * k);
+    旗形.quadraticCurveTo(0.055 * k, -0.055 * k, 0, -0.052 * k);
+    旗形.closePath();
+    const 旗几 = 居中挤出(旗形, 0.016 * k, 0.004 * k, 0.004 * k, 2, 8);
+    const 横梁几 = new THREE.BoxGeometry(0.145 * k, 0.032 * k, 0.024 * k);
+
+    for (let i = 0; i < 10; i++) {
+      const 音符组 = new THREE.Group();
+      const 符色 = 音符色表[i % 音符色表.length];
+      const 主材 = new THREE.MeshBasicMaterial({
+        color: 符色,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const 晕材 = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const 是双连 = i % 2 === 1;
+      if (是双连) {
+        for (const sx of [-1, 1]) {
+          const 头 = new THREE.Mesh(单头几, 主材);
+          头.scale.set(1.25, 0.90, 0.60);
+          头.rotation.z = 0.28;
+          头.position.set(sx * 0.062 * k, sx * 0.014 * k, 0);
+          const 杆 = new THREE.Mesh(杆几, 主材);
+          杆.position.set((sx * 0.062 + 0.042) * k, (0.105 + sx * 0.014) * k, 0);
+          音符组.add(头, 杆);
+        }
+        const 梁 = new THREE.Mesh(横梁几, 主材);
+        梁.position.set(0.042 * k, 0.206 * k, 0);
+        梁.rotation.z = 0.22;
+        音符组.add(梁);
+      } else {
+        const 头 = new THREE.Mesh(单头几, 主材);
+        头.scale.set(1.28, 0.92, 0.62);
+        头.rotation.z = 0.30;
+        const 杆 = new THREE.Mesh(杆几, 主材);
+        杆.position.set(0.044 * k, 0.105 * k, 0);
+        const 旗 = new THREE.Mesh(旗几, 主材);
+        旗.position.set(0.044 * k, 0.205 * k, 0);
+        音符组.add(头, 杆, 旗);
+      }
+      const 亮核 = new THREE.Mesh(new THREE.SphereGeometry(0.032 * k, 8, 8), 晕材);
+      亮核.position.set(0.02 * k, 0.08 * k, 0.01 * k);
+      音符组.add(亮核);
+
+      音符组.visible = false;
+      this.标记非导出特效(音符组);
+      this.唢呐碗枢.add(音符组);
+      this.音符池.push({
+        组: 音符组,
+        材质列表: [主材, 晕材],
+        相位: i / 10,
+        道偏X: Math.sin(i * 2.15) * 0.26 * k,
+        道偏Y: (0.10 + (i % 4) * 0.10) * k,
+        速: 1.0 + (i % 3) * 0.14,
+        旋速: (i % 2 === 0 ? 1 : -1) * (1.8 + (i % 3) * 0.6),
+      });
+    }
+
     // 加速时的幽蓝纸人虚影拖尾
     this.残影队列 = [];
     const 影袍几 = new THREE.CylinderGeometry(0.24 * k, 0.35 * k, 0.84 * k, 18);
@@ -1121,6 +1348,7 @@ export class 纸札弟模型 extends 基类模型 {
     const 是左攻 = this.当前动作 === '左攻击';
     const 是右攻 = this.当前动作 === '右攻击';
     const 是普攻 = this.当前动作 === '普通攻击';
+    const 是特攻 = this.当前动作 === '特殊攻击';
     const 是攻击 = 是左攻 || 是右攻 || 是普攻;
     const 是复位 = this.当前动作 === '复活';
     const 是死亡 = this.当前动作 === '死亡';
@@ -1177,10 +1405,12 @@ export class 纸札弟模型 extends 基类模型 {
     let 左臂Z = 0.22;
     let 左臂Y = 0;
     let 左肘X = -0.06;
+    let 左肘Z = 0;
     let 右臂X = 0.06;
     let 右臂Z = -0.22;
     let 右臂Y = 0;
     let 右肘X = -0.06;
+    let 右肘Z = 0;
 
     // 纸扎轻飘飘悬空垂坠的黑裤腿，随速度向后轻摆
     const 风吹腿仰 = Math.min(0.46, 速度比 * 0.28);
@@ -1194,6 +1424,9 @@ export class 纸札弟模型 extends 基类模型 {
     let 攻轨迹进 = 0;
     let 显示幽火 = false;
     let 幽火强 = 0;
+    let 吹唢呐度 = 0;
+    let 吹奏脉 = 0;
+    let 特攻相 = 0;
 
     if (!是冲线) this.庆祝自转角 = 0;
 
@@ -1321,6 +1554,55 @@ export class 纸札弟模型 extends 基类模型 {
           左臂Z = 0.35;
         }
       }
+    } else if (是特攻) {
+      // 特殊攻击：民俗纸扎鬼娃举起唢呐猛吹，身体后仰狂震、双纸手虚按音孔、黄铜喇叭口喷涌音浪与音符
+      特攻相 = 环境 ? Math.min(1, this.动作计时 / 1.05) : (this.动作计时 % 1.05) / 1.05;
+      const 举度 = 特攻相 < 0.16
+        ? 平滑阶跃(0, 0.16, 特攻相)
+        : 特攻相 > 0.84
+          ? 1 - 平滑阶跃(0.84, 1.0, 特攻相)
+          : 1;
+      const 吹区 = 特攻相 >= 0.14 && 特攻相 <= 0.86
+        ? Math.sin(((特攻相 - 0.14) / 0.72) * Math.PI)
+        : 0;
+      吹唢呐度 = 举度;
+      吹奏脉 = 吹区 * (0.65 + 0.35 * Math.sin(t * 28));
+
+      显示幽火 = 举度 > 0.25;
+      幽火强 = 0.72 * 举度;
+
+      const 音摆 = Math.sin(t * 10.5) * 吹区;
+      const 震点 = Math.abs(Math.sin(t * 22)) * 吹区;
+      浮高 = (0.34 + 0.10 * 举度 + 0.04 * 震点) * 浮高倍;
+      体仰X = -0.08 * 吹区 + 0.04 * 震点;
+      体歪Z = 音摆 * 0.12;
+      体偏Y = 音摆 * 0.12;
+      躯干胖XZ = 1 + 0.05 * 吹奏脉;
+
+      // 脑袋配合双臂保持稳稳含住哨嘴，仅随乐点微扬微晃
+      头仰X = -0.05 * 举度 - 0.06 * 震点;
+      头偏Y = 音摆 * 0.06;
+      头歪Z = 音摆 * 0.08;
+      眉挑 = 0.52 * 举度;
+      张嘴 = 0.22 * 举度 + 0.14 * 吹奏脉;
+      左闭 = 0.18 * 吹区;
+      右闭 = 0.18 * 吹区;
+
+      // 双纸臂举起交汇到胸口前上方含哨的唢呐杆身：左手扶上管、右手扶下管
+      左臂X = (-1.40 - 0.05 * 震点) * 举度 + 0.06 * (1 - 举度);
+      左臂Y = -0.60 * 举度;
+      左臂Z = 0.22 * (1 - 举度) + 0.20 * 举度;
+      左肘X = -1.50 * 举度 - 0.06 * (1 - 举度);
+      左肘Z = -0.30 * 举度;
+
+      右臂X = (-1.40 - 0.05 * 震点) * 举度 + 0.06 * (1 - 举度);
+      右臂Y = 0.40 * 举度;
+      右臂Z = -0.22 * (1 - 举度) - 0.10 * 举度;
+      右肘X = -1.10 * 举度 - 0.06 * (1 - 举度);
+      右肘Z = 0.60 * 举度;
+
+      左腿X = 0.18 * 举度 + Math.sin(t * 7.5) * 0.12 * 吹区;
+      右腿X = 0.18 * 举度 - Math.sin(t * 7.5) * 0.12 * 吹区;
     } else if (是打晕) {
       // 脑袋咔咔拧歪转圈 + 四张黄色驱邪符围着头顶打转
       浮高 = 0.26 * 浮高倍;
@@ -1544,11 +1826,11 @@ export class 纸札弟模型 extends 基类模型 {
 
     // 双臂双腿关节写入
     this.左臂枢.rotation.set(左臂X, 左臂Y, 左臂Z + 惯性态.离心甩 * 0.14 * 非倒);
-    this.左肘枢.rotation.set(左肘X, 0, 0);
+    this.左肘枢.rotation.set(左肘X, 0, 左肘Z);
     this.左手枢.rotation.z = Math.sin(t * 3.4) * 0.08 * 非倒;
 
     this.右臂枢.rotation.set(右臂X, 右臂Y, 右臂Z + 惯性态.离心甩 * 0.14 * 非倒);
-    this.右肘枢.rotation.set(右肘X, 0, 0);
+    this.右肘枢.rotation.set(右肘X, 0, 右肘Z);
     this.右手枢.rotation.z = -Math.sin(t * 3.4) * 0.08 * 非倒;
 
     this.左腿枢.rotation.set(左腿X, 0, 左腿Z + 惯性态.离心甩 * 0.18 * 非倒);
@@ -1572,6 +1854,50 @@ export class 纸札弟模型 extends 基类模型 {
     if (是打晕) {
       this.眩晕符环.rotation.y = t * 4.6;
       this.眩晕符环.position.y = (0.46 + Math.sin(t * 7.2) * 0.04) * k;
+    }
+
+    // 唢呐实体显隐与吹奏音浪/音符粒子更新
+    const 显呐 = 吹唢呐度 > 0.02;
+    this.唢呐枢.visible = 显呐;
+    for (const 网 of this.唢呐网格们) {
+      网.visible = 显呐;
+    }
+    if (显呐) {
+      const 呐尺 = Math.max(0.001, 吹唢呐度);
+      this.唢呐枢.scale.setScalar(呐尺);
+      const 碗胀 = 1 + 0.09 * 吹奏脉;
+      this.唢呐碗枢.scale.set(碗胀, 碗胀, 1 + 0.04 * 吹奏脉);
+      this.唢呐穗枢.rotation.z = Math.sin(t * 14) * 0.24 * 吹奏脉;
+      this.唢呐穗枢.rotation.x = -0.68 + Math.cos(t * 11) * 0.14;
+    }
+
+    const 在吹音 = 吹唢呐度 > 0.45 && 特攻相 >= 0.14 && 特攻相 <= 0.88;
+    for (const 圈 of this.音浪池) {
+      圈.环.visible = 在吹音;
+      if (在吹音) {
+        const 程 = (特攻相 * 2.4 + 圈.相位) % 1.0;
+        const 扩 = 0.9 + 程 * 2.9;
+        圈.环.position.set(0, 0, (0.16 + 程 * 0.88) * k);
+        圈.环.scale.setScalar(扩);
+        圈.材质.opacity = (1 - 程) * (1 - 程) * 0.85 * Math.min(1, 吹奏脉 + 0.25);
+      }
+    }
+
+    for (const 符 of this.音符池) {
+      符.组.visible = 在吹音;
+      if (在吹音) {
+        const 程 = (特攻相 * 1.9 * 符.速 + 符.相位) % 1.0;
+        const 飞Z = (0.20 + 程 * 1.35) * k;
+        const 飞X = 符.道偏X * (0.25 + 程 * 1.65) + Math.sin(程 * Math.PI * 3 + 符.相位 * 6.28) * 0.11 * k;
+        const 飞Y = 符.道偏Y * (0.2 + 程 * 2.1) + Math.sin(程 * Math.PI) * 0.26 * k;
+        const 符尺 = 0.45 + 0.72 * Math.sin(Math.min(1, 程 * 1.15) * Math.PI);
+        符.组.position.set(飞X, 飞Y, 飞Z);
+        符.组.rotation.set(-0.68, Math.sin(t * 4 + 符.相位 * 6) * 0.35, 程 * 符.旋速 * 0.45);
+        符.组.scale.setScalar(符尺);
+        const 透 = 程 < 0.15 ? 程 / 0.15 : 1 - Math.pow((程 - 0.15) / 0.85, 1.5);
+        符.材质列表[0].opacity = Math.max(0, Math.min(1, 透 * 0.95));
+        符.材质列表[1].opacity = Math.max(0, Math.min(1, 透 * 0.65));
+      }
     }
 
     for (const 点 of this.幽火群) {

@@ -15,6 +15,76 @@ import {
   计算倒地曲线,
 } from '../entityShared.ts';
 
+let 缓存大圣裤纹: THREE.CanvasTexture | null = null;
+function 获取大圣裤纹(): THREE.CanvasTexture | undefined {
+  if (缓存大圣裤纹) return 缓存大圣裤纹;
+  if (typeof document === 'undefined') return undefined;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return undefined;
+
+  // 经典大圣虎皮战裤底色：暖琥珀金橙粗纺斜纹布
+  const baseGrad = ctx.createLinearGradient(0, 0, 256, 256);
+  baseGrad.addColorStop(0, '#e39422');
+  baseGrad.addColorStop(0.5, '#cf7d16');
+  baseGrad.addColorStop(1, '#ba690e');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // 细密粗布经纬纹理，避免塑料感
+  ctx.strokeStyle = 'rgba(255, 224, 150, 0.14)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 256; i += 6) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 256);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(256, i);
+    ctx.stroke();
+  }
+
+  // 有机尖尾虎斑纹（横向交错排列，包覆裤筒时呈自然环状虎纹）
+  const 斑纹组 = [
+    [16, 28, 128, 13, -0.06],
+    [138, 52, 112, 11, 0.08],
+    [4, 86, 108, 12, 0.05],
+    [122, 108, 126, 14, -0.07],
+    [22, 148, 118, 12, -0.04],
+    [146, 174, 106, 11, 0.07],
+    [10, 210, 124, 13, 0.06],
+    [132, 236, 118, 12, -0.05],
+  ];
+  for (const [x, y, w, h, rot] of 斑纹组) {
+    ctx.save();
+    ctx.translate(x + w * 0.5, y);
+    ctx.rotate(rot);
+    ctx.fillStyle = '#231409';
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.5, 0);
+    ctx.quadraticCurveTo(-w * 0.18, -h, w * 0.12, -h * 0.42);
+    ctx.quadraticCurveTo(w * 0.34, -h * 0.9, w * 0.5, 0);
+    ctx.quadraticCurveTo(w * 0.25, h * 0.85, -w * 0.05, h * 0.45);
+    ctx.quadraticCurveTo(-w * 0.3, h * 0.9, -w * 0.5, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(72, 34, 8, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  缓存大圣裤纹 = new THREE.CanvasTexture(canvas);
+  缓存大圣裤纹.wrapS = THREE.RepeatWrapping;
+  缓存大圣裤纹.wrapT = THREE.RepeatWrapping;
+  缓存大圣裤纹.repeat.set(1.5, 1.4);
+  缓存大圣裤纹.colorSpace = THREE.SRGBColorSpace;
+  return 缓存大圣裤纹;
+}
+
 function 创建圆角矩形路径(宽: number, 高: number, 圆角: number): THREE.Shape {
   const hw = 宽 * 0.5;
   const hh = 高 * 0.5;
@@ -200,24 +270,25 @@ function 创建飘带几何(长: number, 宽: number, 厚: number): THREE.Buffer
 }
 
 function 创建盖腿披毯几何(km: number): THREE.BufferGeometry {
-  const 横段 = 18;
-  const 纵段 = 12;
+  // 收整为斜搭在右大腿外侧的折叠小盖毯，清晰露出整条虎皮长裤、裤腰与裤脚
+  const 横段 = 14;
+  const 纵段 = 10;
   const 顶点数 = (横段 + 1) * (纵段 + 1);
   const 位置 = new Float32Array(顶点数 * 3);
   const 索引: number[] = [];
 
   for (let iy = 0; iy <= 纵段; iy++) {
-    const v = iy / 纵段; // 0 腰际 -> 1 膝上
-    const z = (0.04 + v * 0.38) * km;
-    const 拱高 = (0.095 - v * 0.025) * km;
-    const 弯下 = Math.pow(v, 1.8) * 0.06 * km;
+    const v = iy / 纵段; // 0 髋部 -> 1 大腿中前段
+    const z = (0.04 + v * 0.25) * km;
+    const 拱高 = (0.122 - v * 0.032) * km;
+    const 顺坡 = v * 0.042 * km;
     for (let ix = 0; ix <= 横段; ix++) {
-      const u = (ix / 横段) * 2 - 1; // -1 右侧垂边 -> +1 左侧垂边
-      const 角 = u * Math.PI * 0.54;
-      const 半宽 = (0.29 + v * 0.05) * km;
-      const 褶 = Math.sin(u * Math.PI * 4.0 + v * 1.4) * 0.011 * km * (0.35 + 0.65 * v);
-      const x = Math.sin(角) * 半宽;
-      const y = Math.cos(角) * 拱高 - 弯下 + 褶 + (1 - Math.abs(u)) * 0.025 * km;
+      const t = ix / 横段; // 0 外侧垂边 -> 1 胯间内缘
+      const u = t * 2 - 1;
+      const x = (-0.345 + t * 0.355) * km; // 覆于右大腿 (-0.21*km) 上方至中缝 (+0.01*km)
+      const 垂弯 = Math.pow(Math.abs(u), 1.65) * 0.088 * km;
+      const 褶 = Math.sin(t * Math.PI * 3.5 + v * 1.2) * 0.008 * km * (0.4 + 0.6 * v);
+      const y = 拱高 - 垂弯 - 顺坡 + 褶;
       const idx = (iy * (横段 + 1) + ix) * 3;
       位置[idx] = x;
       位置[idx + 1] = y;
@@ -792,19 +863,72 @@ export class 轮椅大圣模型 extends 基类模型 {
     this.猴躯组.position.set(0, 座椅Y + 0.10 * k, 0.08 * k);
     this.轮椅枢纽.add(this.猴躯组);
 
-    const 臀腰几 = 创建解剖节段几何(
-      -0.13 * km,
-      0.14 * km,
-      (u) => (0.21 + Math.sin(u * Math.PI) * 0.055) * km,
-      (u, x, z) => [x * 1.15, z * 0.86 + Math.sin(u * Math.PI) * 0.015 * km],
-      12,
-      16
-    );
-    const 猴屁股 = new THREE.Mesh(臀腰几, 猴毛棕材);
-    猴屁股.castShadow = true;
-    this.猴躯组.add(猴屁股);
+    const 裤纹 = 获取大圣裤纹();
+    const 大圣裤材 = new THREE.MeshStandardMaterial({
+      map: 裤纹,
+      color: 裤纹 ? 0xffffff : 0xd4831a,
+      roughness: 0.78,
+      metalness: 0.04,
+    });
+    const 裤腰布材 = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.80, metalness: 0.05 });
+    const 裤口束材 = new THREE.MeshStandardMaterial({ color: 0x1c1714, roughness: 0.84, metalness: 0.05 });
 
-    // 盖腿垂褶红毯子（软布起伏垂落，膝下小腿与猴脚清楚露出）
+    // 立体宽松虎皮长裤臀裆 + 折边红腰封 + 双股金头裤绳
+    const 裤臀几 = 创建解剖节段几何(
+      -0.135 * km,
+      0.135 * km,
+      (u) => (0.222 + Math.sin(u * Math.PI) * 0.062) * km,
+      (u, x, z) => {
+        const 褶 = 1 + Math.sin(Math.atan2(z, x) * 6 + u * 4) * 0.025;
+        return [x * 1.18 * 褶, z * 0.90 * 褶 + Math.sin(u * Math.PI) * 0.014 * km];
+      },
+      14,
+      18
+    );
+    const 裤臀 = new THREE.Mesh(裤臀几, 大圣裤材);
+    裤臀.castShadow = true;
+    this.猴躯组.add(裤臀);
+
+    // 红布松紧裤腰与前端抽绳结
+    const 裤腰圈几 = 创建解剖节段几何(
+      0.032 * km,
+      0.118 * km,
+      (u) => (0.244 - Math.pow(u, 1.3) * 0.022 + Math.sin(u * Math.PI) * 0.012) * km,
+      (_u, x, z) => [x * 1.15, z * 0.88],
+      10,
+      18
+    );
+    const 裤腰圈 = new THREE.Mesh(裤腰圈几, 裤腰布材);
+    裤腰圈.castShadow = true;
+    this.猴躯组.add(裤腰圈);
+
+    const 腰金边 = new THREE.Mesh(new THREE.TorusGeometry(0.234 * km, 0.013 * km, 8, 24), 金箍材);
+    腰金边.rotation.x = Math.PI * 0.5;
+    腰金边.scale.set(1.13, 0.88, 1.0);
+    腰金边.position.set(0, 0.072 * km, 0);
+    this.猴躯组.add(腰金边);
+
+    const 裤绳结 = new THREE.Mesh(new THREE.SphereGeometry(0.022 * km, 8, 8), 金箍材);
+    裤绳结.position.set(0, 0.075 * km, 0.214 * km);
+    this.猴躯组.add(裤绳结);
+    for (const sx of [-1, 1]) {
+      const 抽绳 = new THREE.Mesh(
+        创建变径弯管几何(
+          [
+            new THREE.Vector3(sx * 0.008 * km, 0.070 * km, 0.214 * km),
+            new THREE.Vector3(sx * 0.024 * km, 0.018 * km, 0.236 * km),
+            new THREE.Vector3(sx * 0.030 * km, -0.042 * km, 0.230 * km),
+          ],
+          (u) => (0.0085 - u * 0.0015) * km,
+          6,
+          6
+        ),
+        金箍材
+      );
+      this.猴躯组.add(抽绳);
+    }
+
+    // 斜搭在右大腿外侧的软褶红毯子（既保留梗点又完整亮出双腿虎皮裤）
     const 破毯双面材 = 破毯红材.clone();
     破毯双面材.side = THREE.DoubleSide;
     this.盖腿毯网格 = new THREE.Mesh(创建盖腿披毯几何(km), 破毯双面材);
@@ -812,40 +936,49 @@ export class 轮椅大圣模型 extends 基类模型 {
     this.盖腿毯网格.castShadow = true;
     this.猴躯组.add(this.盖腿毯网格);
 
-    // 雕琢双腿（髋 -> 雕琢大腿 -> 膝枢 -> 雕琢小腿 -> 踝枢 -> 灵长类五趾脚掌）
-    const 大腿几何 = 创建解剖节段几何(
-      -0.04 * km,
-      0.38 * km,
+    // 雕琢带布褶的宽松虎皮裤腿（大腿裤筒 -> 护膝布褶 -> 小腿收褶裤筒 -> 束口裤脚 -> 毛踝猴脚）
+    const 大腿裤几何 = 创建解剖节段几何(
+      -0.045 * km,
+      0.385 * km,
       (u) => {
-        const 根 = 0.118 * (1 - u);
-        const 腹 = Math.sin(Math.pow(u, 0.85) * Math.PI) * 0.036;
-        const 膝 = 0.068 * u;
-        return (根 + 腹 + 膝) * km;
+        const 根 = 0.132 * (1 - u);
+        const 裤褶 = Math.sin(u * Math.PI * 3.2) * 0.009 + Math.sin(Math.pow(u, 0.85) * Math.PI) * 0.036;
+        const 膝口 = 0.078 * u;
+        return (根 + 裤褶 + 膝口) * km;
       },
       (u, x, z) => {
         const 拱Y = Math.sin(u * Math.PI) * 0.016 * km;
-        return [x * 0.96, z * 1.08 + 拱Y];
+        return [x * 1.02, z * 1.10 + 拱Y];
       },
-      14,
-      14
+      16,
+      16
     );
-    大腿几何.rotateX(Math.PI * 0.5 + 0.16);
+    大腿裤几何.rotateX(Math.PI * 0.5 + 0.16);
 
-    const 小腿几何 = 创建解剖节段几何(
-      -0.36 * km,
-      0.03 * km,
+    const 小腿裤几何 = 创建解剖节段几何(
+      -0.245 * km,
+      0.032 * km,
       (u) => {
-        const 踝 = 0.042 * (1 - u);
-        const 腓肠肌 = Math.exp(-Math.pow((u - 0.62) / 0.24, 2)) * 0.036;
-        const 膝 = 0.064 * u;
-        return (踝 + 腓肠肌 + 膝) * km;
+        // u=0 为束口下缘 (-0.245*km), u=1 为膝盖上方 (+0.032*km)
+        const 堆褶 = Math.exp(-Math.pow((u - 0.18) / 0.14, 2)) * 0.024; // 束脚口上方堆叠布褶
+        const 裤筒腹 = Math.sin(u * Math.PI) * 0.022;
+        return (0.056 + 堆褶 + 裤筒腹 + u * 0.022) * km;
       },
       (u, x, z) => {
-        const 肌后隆 = Math.exp(-Math.pow((u - 0.62) / 0.24, 2)) * -0.018 * km;
-        return [x * 0.92, z * 1.06 + 肌后隆];
+        const 堆褶波 = 1 + Math.sin(u * Math.PI * 4) * 0.035;
+        return [x * 1.02 * 堆褶波, z * 1.08 * 堆褶波];
       },
-      14,
-      14
+      16,
+      16
+    );
+
+    const 裸露小腿踝几 = 创建解剖节段几何(
+      -0.355 * km,
+      -0.23 * km,
+      (u) => (0.041 + u * 0.008) * km,
+      undefined,
+      8,
+      12
     );
 
     const 构建猴脚 = (符号: number): THREE.Group => {
@@ -916,17 +1049,41 @@ export class 轮椅大圣模型 extends 基类模型 {
       腿组.position.set(符号 * 0.21 * km, -0.01 * km, 0.06 * km);
       this.猴躯组.add(腿组);
 
-      const 大腿 = new THREE.Mesh(大腿几何, 猴毛棕材);
-      大腿.castShadow = true;
-      腿组.add(大腿);
+      const 大腿裤 = new THREE.Mesh(大腿裤几何, 大圣裤材);
+      大腿裤.castShadow = true;
+      腿组.add(大腿裤);
 
       膝枢.position.set(符号 * 0.012 * km, -0.055 * km, 0.355 * km);
       腿组.add(膝枢);
 
-      const 小腿 = new THREE.Mesh(小腿几何, 猴毛棕材);
-      小腿.rotation.x = -0.34;
-      小腿.castShadow = true;
-      膝枢.add(小腿);
+      // 膝关节褶皱包布（踢腿屈伸不断层露肉）
+      const 膝部布褶 = new THREE.Mesh(new THREE.SphereGeometry(0.075 * km, 12, 10), 大圣裤材);
+      膝部布褶.scale.set(1.02, 0.96, 1.08);
+      膝枢.add(膝部布褶);
+
+      const 小腿摆组 = new THREE.Group();
+      小腿摆组.rotation.x = -0.34;
+      膝枢.add(小腿摆组);
+
+      const 小腿裤 = new THREE.Mesh(小腿裤几何, 大圣裤材);
+      小腿裤.castShadow = true;
+      小腿摆组.add(小腿裤);
+
+      // 罗纹束脚裤口 + 细金边滚条
+      const 裤脚束口 = new THREE.Mesh(new THREE.TorusGeometry(0.053 * km, 0.016 * km, 10, 18), 裤口束材);
+      裤脚束口.rotation.x = Math.PI * 0.5;
+      裤脚束口.position.y = -0.242 * km;
+      小腿摆组.add(裤脚束口);
+
+      const 裤脚金线 = new THREE.Mesh(new THREE.TorusGeometry(0.064 * km, 0.006 * km, 6, 18), 金箍材);
+      裤脚金线.rotation.x = Math.PI * 0.5;
+      裤脚金线.position.y = -0.228 * km;
+      小腿摆组.add(裤脚金线);
+
+      // 裤脚下方露出一截棕色猴踝，自然过渡到光脚丫
+      const 毛踝 = new THREE.Mesh(裸露小腿踝几, 猴毛棕材);
+      毛踝.castShadow = true;
+      小腿摆组.add(毛踝);
 
       踝枢.position.set(0, -0.32 * km, 0.115 * km);
       膝枢.add(踝枢);
@@ -1066,20 +1223,111 @@ export class 轮椅大圣模型 extends 基类模型 {
     脸盘.position.set(0, 0.17 * km, 0.17 * km);
     this.头部组.add(脸盘);
 
-    const 嘴筒 = new THREE.Mesh(new THREE.SphereGeometry(0.15 * km, 16, 12), 猴皮桃材);
-    嘴筒.scale.set(1.06, 0.78, 0.98);
-    嘴筒.position.set(0, 0.085 * km, 0.23 * km);
+    // 立体猴吻、鼻梁鼻孔、歪咧上下唇、深凹口腔与犬齿
+    const 嘴筒 = new THREE.Mesh(new THREE.SphereGeometry(0.146 * km, 18, 14), 猴皮桃材);
+    嘴筒.scale.set(1.06, 0.72, 0.96);
+    嘴筒.position.set(0, 0.094 * km, 0.222 * km);
     this.头部组.add(嘴筒);
 
-    const 嘴洞 = new THREE.Mesh(new THREE.SphereGeometry(0.082 * km, 10, 8), 黑瞳材);
-    嘴洞.scale.set(1.18, 0.6, 0.5);
-    嘴洞.position.set(-0.02 * km, 0.045 * km, 0.34 * km);
-    嘴洞.rotation.z = -0.26;
-    this.头部组.add(嘴洞);
+    const 嘴深肌材 = new THREE.MeshStandardMaterial({ color: 0xdfa064, roughness: 0.72, metalness: 0.02 });
+    const 口腔暗腔材 = new THREE.MeshStandardMaterial({ color: 0x24080b, roughness: 0.88, metalness: 0.02 });
+    const 牙釉白材 = new THREE.MeshStandardMaterial({ color: 0xf8f3e4, roughness: 0.26, metalness: 0.04 });
+
+    // 猴鼻梁隆起与双侧鼻翼、鼻孔（置于眼镜鼻梁下方，不挡镜片）
+    const 鼻梁 = new THREE.Mesh(
+      创建变径弯管几何(
+        [
+          new THREE.Vector3(0, 0.168 * km, 0.285 * km),
+          new THREE.Vector3(0, 0.145 * km, 0.324 * km),
+          new THREE.Vector3(0, 0.128 * km, 0.342 * km),
+        ],
+        (u) => (0.018 + u * 0.012) * km,
+        8,
+        8
+      ),
+      嘴深肌材
+    );
+    this.头部组.add(鼻梁);
+
+    for (const sx of [-1, 1]) {
+      const 鼻翼 = new THREE.Mesh(new THREE.SphereGeometry(0.022 * km, 10, 8), 嘴深肌材);
+      鼻翼.scale.set(1.05, 0.86, 0.9);
+      鼻翼.position.set(sx * 0.022 * km, 0.126 * km, 0.336 * km);
+      this.头部组.add(鼻翼);
+
+      const 鼻孔 = new THREE.Mesh(new THREE.SphereGeometry(0.010 * km, 8, 6), 口腔暗腔材);
+      鼻孔.scale.set(0.95, 1.15, 0.65);
+      鼻孔.position.set(sx * 0.021 * km, 0.123 * km, 0.351 * km);
+      this.头部组.add(鼻孔);
+    }
+
+    // 深嵌式歪咧口腔暗窝（嵌入嘴筒内部而非浮贴黑球）
+    const 口腔深槽 = new THREE.Mesh(new THREE.SphereGeometry(0.074 * km, 14, 10), 口腔暗腔材);
+    口腔深槽.scale.set(1.18, 0.56, 0.72);
+    口腔深槽.position.set(-0.014 * km, 0.046 * km, 0.305 * km);
+    口腔深槽.rotation.z = -0.22;
+    this.头部组.add(口腔深槽);
+
+    // 歪嘴弧形上唇（带有灵猴咧嘴弧度，覆盖牙龈与口角）
+    const 上唇 = new THREE.Mesh(
+      创建变径弯管几何(
+        [
+          new THREE.Vector3(-0.088 * km, 0.044 * km, 0.302 * km),
+          new THREE.Vector3(-0.042 * km, 0.068 * km, 0.348 * km),
+          new THREE.Vector3(0.0, 0.080 * km, 0.358 * km),
+          new THREE.Vector3(0.044 * km, 0.078 * km, 0.346 * km),
+          new THREE.Vector3(0.084 * km, 0.066 * km, 0.304 * km),
+        ],
+        (u) => (0.015 + Math.sin(u * Math.PI) * 0.008) * km,
+        12,
+        8
+      ),
+      嘴深肌材
+    );
+    this.头部组.add(上唇);
+
+    // 上排四颗小板牙 + 两侧猴犬牙，露出狡黠大圣歪笑表情
+    const 牙X表 = [-0.032, -0.011, 0.011, 0.032];
+    for (const tx of 牙X表) {
+      const 门牙 = new THREE.Mesh(new THREE.SphereGeometry(0.0115 * km, 8, 8), 牙釉白材);
+      门牙.scale.set(0.86, 1.18, 0.68);
+      门牙.position.set(tx * km - 0.004 * km, 0.060 * km - tx * 0.16 * km, 0.342 * km - Math.abs(tx) * 0.15 * km);
+      this.头部组.add(门牙);
+    }
+    for (const sx of [-1, 1]) {
+      const 犬牙 = new THREE.Mesh(new THREE.ConeGeometry(0.011 * km, 0.025 * km, 8), 牙釉白材);
+      犬牙.rotation.x = Math.PI;
+      犬牙.rotation.z = sx * 0.16;
+      犬牙.position.set(sx * 0.048 * km - 0.004 * km, 0.056 * km - sx * 0.008 * km, 0.328 * km);
+      this.头部组.add(犬牙);
+    }
+
+    // 下唇兜与立体下巴（承托吐出的软舌）
+    const 下唇 = new THREE.Mesh(
+      创建变径弯管几何(
+        [
+          new THREE.Vector3(-0.082 * km, 0.026 * km, 0.298 * km),
+          new THREE.Vector3(-0.038 * km, 0.014 * km, 0.336 * km),
+          new THREE.Vector3(0.006 * km, 0.022 * km, 0.344 * km),
+          new THREE.Vector3(0.048 * km, 0.034 * km, 0.332 * km),
+          new THREE.Vector3(0.080 * km, 0.054 * km, 0.298 * km),
+        ],
+        (u) => (0.014 + Math.sin(u * Math.PI) * 0.007) * km,
+        12,
+        8
+      ),
+      嘴深肌材
+    );
+    this.头部组.add(下唇);
+
+    const 下巴 = new THREE.Mesh(new THREE.SphereGeometry(0.072 * km, 12, 10), 猴皮桃材);
+    下巴.scale.set(1.02, 0.62, 0.92);
+    下巴.position.set(-0.004 * km, 0.002 * km, 0.268 * km);
+    this.头部组.add(下巴);
 
     this.舌头网格 = new THREE.Mesh(创建软舌几何(km), 舌头材);
-    this.舌头网格.position.set(-0.036 * km, 0.034 * km, 0.335 * km);
-    this.舌头网格.rotation.set(0.22, -0.08, -0.35);
+    this.舌头网格.position.set(-0.028 * km, 0.028 * km, 0.316 * km);
+    this.舌头网格.rotation.set(0.24, -0.06, -0.35);
     this.头部组.add(this.舌头网格);
 
     // 雕琢外翻弧耳 + 颊侧毛簇

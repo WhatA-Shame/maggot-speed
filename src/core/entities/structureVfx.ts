@@ -85,6 +85,10 @@ interface 爆炸槽 {
   主环材: THREE.MeshBasicMaterial;
   副环: THREE.Mesh;
   副环材: THREE.MeshBasicMaterial;
+  地环: THREE.Mesh | null;
+  地环材: THREE.MeshBasicMaterial | null;
+  冲天柱: THREE.Mesh | null;
+  冲天柱材: THREE.MeshBasicMaterial | null;
   烟团组: THREE.Mesh[];
   烟团材: THREE.MeshStandardMaterial[];
   烟速组: THREE.Vector3[];
@@ -375,7 +379,7 @@ export class 建筑攻爆特效器 {
 
   private 构建爆炸槽(是否摧毁大爆: boolean): 爆炸槽 {
     const k = this.k;
-    const 倍 = 是否摧毁大爆 ? 1.85 : 1.0;
+    const 倍 = 是否摧毁大爆 ? 2.25 : 1.0;
     const 色 = this.取配色();
     const 组 = new THREE.Group();
     组.visible = false;
@@ -388,7 +392,7 @@ export class 建筑攻爆特效器 {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const 核心球 = new THREE.Mesh(new THREE.SphereGeometry(0.26 * k * 倍, 14, 10), 核心材);
+    const 核心球 = new THREE.Mesh(new THREE.SphereGeometry(0.28 * k * 倍, 16, 12), 核心材);
     核心球.renderOrder = 6;
 
     const 主环材 = new THREE.MeshBasicMaterial({
@@ -398,7 +402,7 @@ export class 建筑攻爆特效器 {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const 主环 = new THREE.Mesh(new THREE.TorusGeometry(0.32 * k * 倍, 0.036 * k * 倍, 8, 24), 主环材);
+    const 主环 = new THREE.Mesh(new THREE.TorusGeometry(0.34 * k * 倍, 0.038 * k * 倍, 8, 28), 主环材);
     主环.rotation.x = Math.PI / 2;
     主环.renderOrder = 6;
 
@@ -409,24 +413,54 @@ export class 建筑攻爆特效器 {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const 副环 = new THREE.Mesh(new THREE.TorusGeometry(0.26 * k * 倍, 0.026 * k * 倍, 8, 22), 副环材);
+    const 副环 = new THREE.Mesh(new THREE.TorusGeometry(0.28 * k * 倍, 0.026 * k * 倍, 8, 24), 副环材);
     副环.rotation.set(0.65, 0.4, 0.3);
     副环.renderOrder = 6;
 
     组.add(核心球, 主环, 副环);
 
+    let 地环: THREE.Mesh | null = null;
+    let 地环材: THREE.MeshBasicMaterial | null = null;
+    let 冲天柱: THREE.Mesh | null = null;
+    let 冲天柱材: THREE.MeshBasicMaterial | null = null;
+    if (是否摧毁大爆) {
+      地环材 = new THREE.MeshBasicMaterial({
+        color: 色.次光,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      地环 = new THREE.Mesh(new THREE.RingGeometry(0.38 * k, 0.68 * k, 32), 地环材);
+      地环.rotation.x = -Math.PI / 2;
+      地环.renderOrder = 6;
+
+      冲天柱材 = new THREE.MeshBasicMaterial({
+        color: 色.主光,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      冲天柱 = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * k, 0.56 * k, 3.2 * k, 16, 1, true), 冲天柱材);
+      冲天柱.position.y = 0.95 * k;
+      冲天柱.renderOrder = 6;
+      组.add(地环, 冲天柱);
+    }
+
     const 烟团组: THREE.Mesh[] = [];
     const 烟团材: THREE.MeshStandardMaterial[] = [];
     const 烟速组: THREE.Vector3[] = [];
-    if (色.有烟) {
-      const 烟数 = 是否摧毁大爆 ? 8 : 5;
-      const 烟几 = new THREE.DodecahedronGeometry(0.16 * k * 倍, 1);
+    if (色.有烟 || 是否摧毁大爆) {
+      const 烟数 = 是否摧毁大爆 ? 12 : 5;
+      const 烟几 = new THREE.DodecahedronGeometry(0.17 * k * 倍, 1);
       for (let s = 0; s < 烟数; s++) {
+        const 是蓝烟 = !色.有烟;
         const sm = new THREE.MeshStandardMaterial({
-          color: s % 2 === 0 ? 0x292524 : 0x44403c,
-          emissive: 色.深光,
-          emissiveIntensity: 0.25,
-          roughness: 0.95,
+          color: 是蓝烟 ? (s % 2 === 0 ? 0x1e293b : 0x334155) : s % 2 === 0 ? 0x292524 : 0x44403c,
+          emissive: 是蓝烟 ? 色.深光 : 色.深光,
+          emissiveIntensity: 是蓝烟 ? 0.55 : 0.35,
+          roughness: 0.92,
           transparent: true,
           opacity: 0,
         });
@@ -439,7 +473,7 @@ export class 建筑攻爆特效器 {
       }
     }
 
-    const 碎片数 = 是否摧毁大爆 ? 18 : 11;
+    const 碎片数 = 是否摧毁大爆 ? 34 : 11;
     const 碎片组: 碎片粒子[] = [];
     const 蓝电碎几 = new THREE.OctahedronGeometry(0.072 * k * 倍, 0);
     const 蓝针碎几 = new THREE.ConeGeometry(0.036 * k * 倍, 0.22 * k * 倍, 5);
@@ -451,13 +485,13 @@ export class 建筑攻爆特效器 {
       const mat = new THREE.MeshStandardMaterial({
         color: 是亮片 ? 色.主光 : i % 2 === 0 ? 色.碎甲 : 色.碎衬,
         emissive: 是亮片 ? 色.主光 : 色.深光,
-        emissiveIntensity: 是亮片 ? 1.85 : 0.35,
-        roughness: 是亮片 ? 0.22 : 0.68,
+        emissiveIntensity: 是亮片 ? 2.1 : 0.42,
+        roughness: 是亮片 ? 0.20 : 0.68,
         metalness: this.风格.startsWith('blue') ? 0.55 : 0.15,
       });
       const geo =
         this.风格 === 'blue_nexus'
-          ? 蓝电碎几
+          ? (i % 3 === 0 ? 蓝针碎几 : 蓝电碎几)
           : this.风格 === 'blue_tower'
             ? (i % 2 === 0 ? 蓝针碎几 : 蓝电碎几)
             : this.风格 === 'red_nexus'
@@ -472,9 +506,9 @@ export class 建筑攻爆特效器 {
         材质: mat,
         速度: new THREE.Vector3(),
         角速: new THREE.Vector3(),
-        重力: (this.风格.startsWith('red') || 是否摧毁大爆) ? 7.8 * k : 2.2 * k,
-        阻力: this.风格.startsWith('blue') ? 3.2 : 1.6,
-        底尺: 0.75 + (i % 4) * 0.18,
+        重力: (this.风格.startsWith('red') || 是否摧毁大爆) ? 8.8 * k : 2.2 * k,
+        阻力: this.风格.startsWith('blue') && !是否摧毁大爆 ? 3.2 : 1.35,
+        底尺: (是否摧毁大爆 ? 0.72 : 0.75) + (i % 5) * 0.16,
         受地弹: 是否摧毁大爆,
       });
     }
@@ -488,12 +522,16 @@ export class 建筑攻爆特效器 {
       主环材,
       副环,
       副环材,
+      地环,
+      地环材,
+      冲天柱,
+      冲天柱材,
       烟团组,
       烟团材,
       烟速组,
       碎片组,
       已过: 0,
-      寿命: 是否摧毁大爆 ? 1.35 : 0.62,
+      寿命: 是否摧毁大爆 ? 1.85 : 0.62,
       倍率: 倍,
     };
   }
@@ -550,22 +588,31 @@ export class 建筑攻爆特效器 {
     const k = this.k;
     爆.激活 = true;
     爆.已过 = 0;
-    爆.寿命 = 是否摧毁大爆 ? 1.35 : 0.62;
+    爆.寿命 = 是否摧毁大爆 ? 1.85 : 0.62;
     爆.组.position.copy(位置);
     爆.组.visible = true;
     爆.核心材.opacity = 1;
     爆.主环材.opacity = 0.95;
     爆.副环材.opacity = 0.85;
+    if (爆.地环 && 爆.地环材) {
+      爆.地环.position.y = 0.08 * k - 位置.y;
+      爆.地环.scale.setScalar(0.5);
+      爆.地环材.opacity = 0.92;
+    }
+    if (爆.冲天柱 && 爆.冲天柱材) {
+      爆.冲天柱.scale.set(0.6, 0.25, 0.6);
+      爆.冲天柱材.opacity = 0.92;
+    }
 
     const 碎片数 = 爆.碎片组.length;
     for (let i = 0; i < 碎片数; i++) {
       const f = 爆.碎片组[i];
       const 方位 = (i * Math.PI * 2) / 碎片数 + ((i * 1.618) % 0.45);
-      const 仰角 = 是否摧毁大爆 ? 0.25 + ((i * 0.37) % 0.95) : -0.35 + ((i * 0.53) % 1.15);
-      const 初速 = (是否摧毁大爆 ? 3.8 + (i % 4) * 0.95 : 2.9 + (i % 3) * 0.85) * k;
+      const 仰角 = 是否摧毁大爆 ? 0.22 + ((i * 0.37) % 1.05) : -0.35 + ((i * 0.53) % 1.15);
+      const 初速 = (是否摧毁大爆 ? 4.4 + (i % 5) * 1.05 : 2.9 + (i % 3) * 0.85) * k;
       const cosA = Math.cos(仰角);
-      f.速度.set(Math.cos(方位) * cosA * 初速, Math.sin(仰角) * 初速 + (是否摧毁大爆 ? 2.4 * k : 0.8 * k), Math.sin(方位) * cosA * 初速);
-      f.角速.set(((i % 5) - 2) * 5.2, ((i % 3) - 1) * 6.4, ((i % 4) - 1.5) * 5.8);
+      f.速度.set(Math.cos(方位) * cosA * 初速, Math.sin(仰角) * 初速 + (是否摧毁大爆 ? 2.9 * k : 0.8 * k), Math.sin(方位) * cosA * 初速);
+      f.角速.set(((i % 5) - 2) * 5.6, ((i % 3) - 1) * 6.8, ((i % 4) - 1.5) * 6.2);
       f.网格.position.set(0, 0, 0);
       f.网格.scale.setScalar(f.底尺);
       f.网格.visible = true;
@@ -573,12 +620,12 @@ export class 建筑攻爆特效器 {
 
     for (let s = 0; s < 爆.烟团组.length; s++) {
       const a = (s * Math.PI * 2) / Math.max(1, 爆.烟团组.length);
-      const r = (0.85 + (s % 2) * 0.65) * k * 爆.倍率;
-      爆.烟速组[s].set(Math.cos(a) * r, (1.45 + (s % 3) * 0.45) * k * 爆.倍率, Math.sin(a) * r);
+      const r = (0.78 + (s % 3) * 0.55) * k * 爆.倍率;
+      爆.烟速组[s].set(Math.cos(a) * r, (1.35 + (s % 4) * 0.48) * k * 爆.倍率, Math.sin(a) * r);
       爆.烟团组[s].position.set(0, 0, 0);
       爆.烟团组[s].scale.setScalar(0.45);
       爆.烟团组[s].visible = true;
-      爆.烟团材[s].opacity = 0.78;
+      爆.烟团材[s].opacity = 0.82;
     }
   }
 
@@ -620,17 +667,28 @@ export class 建筑攻爆特效器 {
     }
 
     // 核心闪光先猛涨后急收消散
-    const 芯缩 = u < 0.22 ? 0.55 + (u / 0.22) * 1.45 : Math.max(0.01, (1 - (u - 0.22) / 0.78) * 2.0);
+    const 芯缩 = u < 0.20 ? 0.55 + (u / 0.20) * 1.65 : Math.max(0.01, (1 - (u - 0.20) / 0.80) * 2.2);
     爆.核心球.scale.setScalar(芯缩);
     爆.核心材.opacity = Math.pow(Math.max(0, 1 - u * 1.25), 1.5);
 
     // 冲击环稳步扩张淡出
-    const 环展 = 0.45 + Math.pow(u, 0.58) * 3.1;
+    const 环展 = 0.45 + Math.pow(u, 0.56) * 3.5;
     爆.主环.scale.setScalar(环展);
     爆.主环材.opacity = Math.pow(1 - u, 1.4) * 0.92;
-    爆.副环.scale.setScalar(0.4 + Math.pow(u, 0.65) * 2.55);
-    爆.副环.rotation.z += dt * 3.2;
+    爆.副环.scale.setScalar(0.4 + Math.pow(u, 0.62) * 2.85);
+    爆.副环.rotation.z += dt * 3.4;
     爆.副环材.opacity = Math.pow(1 - u, 1.6) * 0.78;
+
+    if (爆.地环 && 爆.地环材) {
+      爆.地环.scale.setScalar(0.6 + Math.pow(u, 0.50) * 5.2);
+      爆.地环材.opacity = Math.pow(1 - u, 1.5) * 0.85;
+    }
+    if (爆.冲天柱 && 爆.冲天柱材) {
+      const 柱高 = u < 0.28 ? 0.35 + (u / 0.28) * 1.25 : 1.6;
+      const 柱粗 = 0.75 + u * 1.35;
+      爆.冲天柱.scale.set(柱粗, 柱高, 柱粗);
+      爆.冲天柱材.opacity = Math.pow(Math.max(0, 1 - u * 1.35), 1.4) * 0.86;
+    }
 
     // 碎片散射（若触底则弹跳）
     for (const f of 爆.碎片组) {
@@ -640,14 +698,14 @@ export class 建筑攻爆特效器 {
       f.网格.position.addScaledVector(f.速度, dt);
       if (f.受地弹 && 爆.组.position.y + f.网格.position.y < 0.05 * k) {
         f.网格.position.y = 0.05 * k - 爆.组.position.y;
-        f.速度.y = Math.abs(f.速度.y) * 0.38;
+        f.速度.y = Math.abs(f.速度.y) * 0.42;
         f.速度.x *= 0.72;
         f.速度.z *= 0.72;
       }
       f.网格.rotation.x += f.角速.x * dt;
       f.网格.rotation.y += f.角速.y * dt;
       f.网格.rotation.z += f.角速.z * dt;
-      const 残缩 = f.底尺 * (1 - Math.pow(u, 1.8));
+      const 残缩 = f.底尺 * (1 - Math.pow(u, 2.2));
       f.网格.scale.setScalar(Math.max(0.01, 残缩));
       f.网格.visible = 残缩 > 0.03;
     }
@@ -656,10 +714,10 @@ export class 建筑攻爆特效器 {
     for (let s = 0; s < 爆.烟团组.length; s++) {
       const 烟 = 爆.烟团组[s];
       烟.position.addScaledVector(爆.烟速组[s], dt);
-      爆.烟速组[s].multiplyScalar(Math.exp(-2.2 * dt));
-      烟.scale.setScalar(0.55 + u * 1.45);
+      爆.烟速组[s].multiplyScalar(Math.exp(-2.1 * dt));
+      烟.scale.setScalar(0.55 + u * 1.75);
       烟.rotation.y += dt * 1.8;
-      爆.烟团材[s].opacity = Math.max(0, (1 - u) * 0.72);
+      爆.烟团材[s].opacity = Math.max(0, (1 - u) * 0.76);
     }
   }
 

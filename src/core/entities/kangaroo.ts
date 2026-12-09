@@ -1,11 +1,23 @@
 import * as THREE from 'three';
 import {
   获取车牌贴花纹理,
+  二阶惯性弹簧,
 } from '../entityShared.ts';
 import {
   电驴规格,
   电驴骑手模型,
 } from './riderBase.ts';
+
+const _袋钩位置 = new THREE.Vector3();
+const _袋左掌位置 = new THREE.Vector3();
+const _袋右掌位置 = new THREE.Vector3();
+const _袋手位置 = new THREE.Vector3();
+const _袋钩四元 = new THREE.Quaternion();
+const _袋左掌四元 = new THREE.Quaternion();
+const _袋右掌四元 = new THREE.Quaternion();
+const _袋手四元 = new THREE.Quaternion();
+const _模型世界四元 = new THREE.Quaternion();
+const _模型逆四元 = new THREE.Quaternion();
 
 function 创建圆角块几何(宽: number, 高: number, 深: number, 圆角 = 0.018, 倒角 = 0.008): THREE.ExtrudeGeometry {
   const w = Math.max(0.004, 宽 - 倒角 * 2);
@@ -228,9 +240,29 @@ function 获取外卖导航手机纹理(): THREE.CanvasTexture {
 }
 
 export class 袋鼠单王模型 extends 电驴骑手模型 {
-  private 把挂塑料袋枢: THREE.Group = new THREE.Group();
-  private 左手锤袋枢: THREE.Group = new THREE.Group();
-  private 右手锤袋枢: THREE.Group = new THREE.Group();
+  private 挂袋挂点: THREE.Object3D = new THREE.Object3D();
+  private 左手袋挂点: THREE.Object3D = new THREE.Object3D();
+  private 右手袋挂点: THREE.Object3D = new THREE.Object3D();
+  private 主塑料袋枢: THREE.Group = new THREE.Group();
+  private 袋绳枢: THREE.Group = new THREE.Group();
+  private 袋体下坠枢: THREE.Group = new THREE.Group();
+  private 主袋基准尺 = 1.0;
+  private 袋鼠首帧已同步 = false;
+  private 手持袋弹簧 = new 二阶惯性弹簧(0, 144, 24);
+  private 持袋手弹簧 = new 二阶惯性弹簧(0, 121, 22);
+  private 袋缩放弹簧 = new 二阶惯性弹簧(1, 144, 24);
+  private 袋绳倍弹簧 = new 二阶惯性弹簧(1, 144, 24);
+  private 袋庆摆弹簧 = new 二阶惯性弹簧(0, 100, 20);
+  private 手持袋平滑 = 0;
+  private 持袋手平滑 = 0;
+  private 袋缩放平滑 = 1.0;
+  private 袋绳倍平滑 = 1.0;
+  private 袋庆摆平滑 = 0;
+  private 耳背倾弹簧 = new 二阶惯性弹簧(-0.14, 121, 22);
+  private 耳张角弹簧 = new 二阶惯性弹簧(0.22, 121, 22);
+  private 旗倾弹簧 = new 二阶惯性弹簧(-0.14, 121, 22);
+  private 尾垂弹簧 = new 二阶惯性弹簧(0.12, 121, 22);
+  private 尾摆幅弹簧 = new 二阶惯性弹簧(0.13, 121, 22);
   private 左袋鼠耳: THREE.Group = new THREE.Group();
   private 右袋鼠耳: THREE.Group = new THREE.Group();
   private 催单小旗枢: THREE.Group = new THREE.Group();
@@ -500,33 +532,35 @@ export class 袋鼠单王模型 extends 电驴骑手模型 {
     挂袋铁钩.rotation.y = Math.PI / 2;
     this.车头转向枢.add(挂袋铁钩);
 
-    // 构建货真价实的四方形外卖塑料袋（棱角方体底角 + 四棱梯形收口领 + 双耳扁拎手带 + 热敏白小票 + 方餐盒与奶茶）
-    const 造四方外卖袋 = (尺寸: number, 甩绳倍 = 1.0): THREE.Group => {
+    // 构建可无缝伸缩提手长度的四方形外卖塑料袋（挂车把与手甩共用同一只实体袋，彻底消除瞬隐瞬现）
+    const 造四方外卖袋 = (尺寸: number) => {
       const 袋 = new THREE.Group();
-      const 绳高 = 0.15 * 甩绳倍;
+      const 绳枢 = new THREE.Group();
+      const 袋体枢 = new THREE.Group();
+      const 绳高 = 0.15;
 
-      // 扁平双侧塑料提手带（甩锤攻击时会顺着力道拉长变成流星锤长绳）
+      // 扁平双侧塑料提手带（随出手力度平顺拉长变成流星锤长绳，回把时缩回）
       for (const sz of [-1, 1]) {
         const 提手带 = new THREE.Mesh(new THREE.BoxGeometry(0.032 * 尺寸, 绳高 * 尺寸, 0.014 * 尺寸), 塑料折边材);
         提手带.position.set(0, -绳高 * 0.5 * 尺寸, sz * 0.055 * 尺寸);
-        袋.add(提手带);
+        绳枢.add(提手带);
       }
       const 提手顶环 = new THREE.Mesh(new THREE.BoxGeometry(0.042 * 尺寸, 0.024 * 尺寸, 0.13 * 尺寸), 塑料折边材);
       提手顶环.position.set(0, -0.012 * 尺寸, 0);
-      袋.add(提手顶环);
+      袋.add(提手顶环, 绳枢, 袋体枢);
 
       const 颈部Y = -绳高 * 尺寸;
       // 束口小四方抓皱颈环
       const 扎口方领 = new THREE.Mesh(new THREE.CylinderGeometry(0.095 * 尺寸, 0.195 * 尺寸, 0.075 * 尺寸, 4), 塑料袋材);
       扎口方领.rotation.y = Math.PI / 4;
       扎口方领.position.set(0, 颈部Y - 0.03 * 尺寸, 0);
-      袋.add(扎口方领);
+      袋体枢.add(扎口方领);
 
       // 飘出来的热敏纸外卖小票
       const 外卖小票 = new THREE.Mesh(new THREE.BoxGeometry(0.062 * 尺寸, 0.135 * 尺寸, 0.008 * 尺寸), 高光白材);
       外卖小票.position.set(0.115 * 尺寸, 颈部Y - 0.12 * 尺寸, 0.125 * 尺寸);
       外卖小票.rotation.set(0.18, 0.24, -0.28);
-      袋.add(外卖小票);
+      袋体枢.add(外卖小票);
 
       // 四方形塑料方袋主体（平底、棱角分明、四面竖直微折角）
       const 袋体高 = 0.27 * 尺寸;
@@ -534,26 +568,26 @@ export class 袋鼠单王模型 extends 电驴骑手模型 {
       const 四方袋壳 = new THREE.Mesh(new THREE.BoxGeometry(0.30 * 尺寸, 袋体高, 0.25 * 尺寸), 塑料袋材);
       四方袋壳.position.set(0, 袋中Y, 0);
       四方袋壳.castShadow = true;
-      袋.add(四方袋壳);
+      袋体枢.add(四方袋壳);
 
       // 方底压边折角底座（凸显四方形撑开装满盒饭的方袋轮廓）
       const 方底折边 = new THREE.Mesh(new THREE.BoxGeometry(0.32 * 尺寸, 0.036 * 尺寸, 0.27 * 尺寸), 塑料折边材);
       方底折边.position.set(0, 袋中Y - 袋体高 * 0.5 + 0.015 * 尺寸, 0);
-      袋.add(方底折边);
+      袋体枢.add(方底折边);
 
       // 四条棱角竖边折痕（让半透明四方体轮廓在各角度都犀利分明）
       for (const sx of [-1, 1]) {
         for (const sz of [-1, 1]) {
           const 棱折线 = new THREE.Mesh(new THREE.BoxGeometry(0.016 * 尺寸, 袋体高 * 0.98, 0.016 * 尺寸), 塑料折边材);
           棱折线.position.set(sx * 0.146 * 尺寸, 袋中Y, sz * 0.121 * 尺寸);
-          袋.add(棱折线);
+          袋体枢.add(棱折线);
         }
       }
 
       // 袋面明黄色配送招牌腰带贴条
       const 黄腰带标 = new THREE.Mesh(new THREE.BoxGeometry(0.304 * 尺寸, 0.056 * 尺寸, 0.254 * 尺寸), 外卖黄材);
       黄腰带标.position.set(0, 袋中Y + 0.01 * 尺寸, 0);
-      袋.add(黄腰带标);
+      袋体枢.add(黄腰带标);
 
       // 袋内清晰透出来的四方外卖餐盒 + 辣油红汤盒 + 吸管奶茶
       const 底层方饭盒 = new THREE.Mesh(new THREE.BoxGeometry(0.24 * 尺寸, 0.095 * 尺寸, 0.19 * 尺寸), 汤盒白材);
@@ -566,26 +600,46 @@ export class 袋鼠单王模型 extends 电驴骑手模型 {
       吸管.position.set(0.084 * 尺寸, 袋中Y + 0.13 * 尺寸, 0.055 * 尺寸);
       吸管.rotation.z = -0.22;
 
-      袋.add(底层方饭盒, 上层红汤盒, 饮杯, 吸管);
-      return 袋;
+      袋体枢.add(底层方饭盒, 上层红汤盒, 饮杯, 吸管);
+      return { 袋, 绳枢, 袋体枢 };
     };
 
-    // 左把手挂着的四方塑料袋（+X 侧）
-    this.把挂塑料袋枢 = new THREE.Group();
-    this.把挂塑料袋枢.position.set((规.车把半宽 - 0.02) * k, 把高Y, -0.01 * k);
-    this.把挂塑料袋枢.add(造四方外卖袋(k * 1.08, 1.0));
-    this.车头转向枢.add(this.把挂塑料袋枢);
+    // 车把钩挂点与左右掌抓取挂点 + 唯一连续实体的四方外卖袋（永不瞬隐瞬现）
+    this.挂袋挂点 = new THREE.Object3D();
+    this.挂袋挂点.position.set((规.车把半宽 - 0.02) * k, 把高Y, -0.01 * k);
+    this.车头转向枢.add(this.挂袋挂点);
 
-    // 左/右出招甩飞锤人用的长绳巨型四方外卖袋（沿手掌+Y延伸甩出去！）
-    this.左手锤袋枢 = 造四方外卖袋(k * 1.56, 2.35);
-    this.左手锤袋枢.rotation.z = Math.PI;
-    this.左手锤袋枢.visible = false;
-    this.左手掌.add(this.左手锤袋枢);
+    this.左手袋挂点 = new THREE.Object3D();
+    this.左手袋挂点.rotation.z = Math.PI;
+    this.左手掌.add(this.左手袋挂点);
 
-    this.右手锤袋枢 = 造四方外卖袋(k * 1.56, 2.35);
-    this.右手锤袋枢.rotation.z = Math.PI;
-    this.右手锤袋枢.visible = false;
-    this.右手掌.add(this.右手锤袋枢);
+    this.右手袋挂点 = new THREE.Object3D();
+    this.右手袋挂点.rotation.z = Math.PI;
+    this.右手掌.add(this.右手袋挂点);
+
+    this.主袋基准尺 = k * 1.08;
+    const 袋构件 = 造四方外卖袋(this.主袋基准尺);
+    this.主塑料袋枢 = 袋构件.袋;
+    this.袋绳枢 = 袋构件.绳枢;
+    this.袋体下坠枢 = 袋构件.袋体枢;
+    this.模型组.add(this.主塑料袋枢);
+
+    this.袋鼠首帧已同步 = false;
+    this.手持袋弹簧.重置(0);
+    this.持袋手弹簧.重置(0);
+    this.袋缩放弹簧.重置(1.0);
+    this.袋绳倍弹簧.重置(1.0);
+    this.袋庆摆弹簧.重置(0);
+    this.手持袋平滑 = 0;
+    this.持袋手平滑 = 0;
+    this.袋缩放平滑 = 1.0;
+    this.袋绳倍平滑 = 1.0;
+    this.袋庆摆平滑 = 0;
+    this.耳背倾弹簧.重置(-0.14);
+    this.耳张角弹簧.重置(0.22);
+    this.旗倾弹簧.重置(-0.14);
+    this.尾垂弹簧.重置(0.12);
+    this.尾摆幅弹簧.重置(0.13);
 
     // 袋鼠流线躯干、收腰外卖黄工服、立领拉链、贴合肩鞍、反光条与圆角腰包
     const 臀 = new THREE.Mesh(new THREE.SphereGeometry(0.205 * k, 14, 12), 袋鼠毛材);
@@ -1078,8 +1132,8 @@ export class 袋鼠单王模型 extends 电驴骑手模型 {
 
   protected 更新专属细节(态: {
     时间: number;
-    摆X: number;
-    摆Z: number;
+    增量: number;
+    速度: number;
     加速中: boolean;
     是大喷: boolean;
     是双喷: boolean;
@@ -1095,75 +1149,182 @@ export class 袋鼠单王模型 extends 电驴骑手模型 {
     攻向: number;
     攻相01: number;
     攻出击: number;
+    攻离把度?: number;
+    摆X: number;
+    摆Z: number;
     是死亡: boolean;
     死倒度?: number;
     是吟唱: boolean;
     重创: { 激活: boolean; 震波: number };
   }) {
     const t = 态.时间;
+    const dt = Math.max(0.001, Math.min(0.05, 态.增量 || 0.016));
     const 死度 = 态.死倒度 ?? (态.是死亡 ? 1 : 0);
-    const 出手拿袋 = (态.是左攻 || 态.是右攻 || 态.是普攻) && 态.攻相01 > 0.03 && 态.攻相01 < 0.97;
+    const 滑01 = (v: number) => {
+      const c = Math.max(0, Math.min(1, v));
+      return c * c * (3 - 2 * c);
+    };
 
-    // 平时四方形塑料外卖袋挂在左手把(+X)晃荡；出招捣乱时瞬间拎飞起来甩成长绳流星锤！
-    this.把挂塑料袋枢.visible = !出手拿袋 && !态.是冲线;
-    this.把挂塑料袋枢.rotation.set(态.摆X, 0, 态.摆Z);
+    // 1. 同一只四方外卖袋：平时随车把惯性晃荡；出招/庆祝时从车把钩顺滑抓起到手上并拉长提手甩动，收招再顺滑放回钩上，绝不瞬隐瞬现
+    this.挂袋挂点.rotation.set(态.摆X, 0, 态.摆Z);
 
-    this.左手锤袋枢.visible = (出手拿袋 && 态.攻向 > 0) || 态.是冲线;
-    this.右手锤袋枢.visible = 出手拿袋 && (态.攻向 < 0 || 态.是普攻);
-    const 袋胀 = 态.是冲线 ? 1.12 : 1.0 + 态.攻出击 * 0.42;
-    this.左手锤袋枢.rotation.z = 态.是冲线 ? 0.12 : Math.PI;
-    this.右手锤袋枢.rotation.z = Math.PI;
-    this.左手锤袋枢.scale.set(袋胀, 1.0 + 态.攻出击 * 0.25, 袋胀);
-    this.右手锤袋枢.scale.set(袋胀, 1.0 + 态.攻出击 * 0.25, 袋胀);
-
-    // 袋鼠大耳朵
-    if (态.是死亡) {
-      this.左袋鼠耳.rotation.set(-0.14 - 0.18 * 死度, 0, -0.22 - 0.60 * 死度);
-      this.右袋鼠耳.rotation.set(-0.14 - 0.18 * 死度, 0, 0.22 + 0.60 * 死度);
-    } else if (态.是吟唱) {
-      const 振 = Math.sin(t * 3.6) * 0.12;
-      this.左袋鼠耳.rotation.set(0.24 + 振, 0, -0.10);
-      this.右袋鼠耳.rotation.set(0.24 + 振, 0, 0.10);
-    } else {
-      const 耳背倾 = 态.是大喷 ? -1.18 : 态.是双喷 ? -0.88 : 态.加速中 ? -0.58 : -0.14;
-      const 耳抖 = 态.是冲线
-        ? Math.sin(t * 20) * 0.30
-        : 态.是跳舞
-          ? Math.sin(t * 8.4) * 0.28
-          : 态.是笑话
-            ? Math.sin(t * 14) * 0.24
-            : 态.是嘲讽
-              ? Math.sin(t * 10) * 0.16
-              : Math.sin(t * 11) * 0.07;
-      this.左袋鼠耳.rotation.set(耳背倾 + 耳抖, 0, -0.22 + (态.重创.激活 ? 态.重创.震波 * 0.45 : 0));
-      this.右袋鼠耳.rotation.set(耳背倾 - 耳抖, 0, 0.22 - (态.重创.激活 ? 态.重创.震波 * 0.45 : 0));
+    let 目标手持度 = 0;
+    let 目标手侧 = this.持袋手平滑;
+    if (态.是冲线) {
+      目标手持度 = 1.0;
+      目标手侧 = 0;
+    } else if (态.是左攻 || 态.是右攻 || 态.是普攻) {
+      目标手持度 = 态.攻相01 < 0.02
+        ? 0
+        : 态.攻相01 < 0.20
+          ? 滑01((态.攻相01 - 0.02) / 0.18)
+          : 态.攻相01 < 0.76
+            ? 1.0
+            : 态.攻相01 < 0.94
+              ? 1 - 滑01((态.攻相01 - 0.76) / 0.18)
+              : 0;
+      目标手侧 = 态.是左攻 ? 0 : 1;
     }
 
-    // 保温箱上催单小黄旗
-    if (态.是死亡) {
-      this.催单小旗枢.rotation.set(-0.14 + 0.32 * 死度, 0, 0.14 * (1 - 死度) + 0.22 * 死度);
-    } else if (态.是吟唱) {
-      this.催单小旗枢.rotation.set(-0.10, Math.sin(t * 4.5) * 0.28, Math.cos(t * 3.8) * 0.12);
+    const 袋刚度 = 态.是攻击 ? 196 : 81;
+    const 袋阻尼 = 态.是攻击 ? 28 : 18;
+
+    if (!this.袋鼠首帧已同步 || this.手持袋平滑 < 0.025) {
+      this.持袋手弹簧.重置(目标手侧);
+      this.持袋手平滑 = 目标手侧;
     } else {
-      this.催单小旗枢.rotation.set(态.是大喷 ? -0.78 : 态.加速中 ? -0.48 : -0.14, Math.sin(t * 22) * 0.24, Math.cos(t * 17) * 0.14);
+      this.持袋手平滑 = Math.max(0, Math.min(1, this.持袋手弹簧.更新(目标手侧, dt, 121, 22, 1.0)));
     }
 
-    // 袋鼠长尾巴
+    if (!this.袋鼠首帧已同步) this.手持袋弹簧.重置(目标手持度);
+    this.手持袋平滑 = Math.max(
+      0,
+      Math.min(1, this.袋鼠首帧已同步 ? this.手持袋弹簧.更新(目标手持度, dt, 袋刚度, 袋阻尼, 1.0) : 目标手持度)
+    );
+    if (this.手持袋平滑 < 0.002 && 目标手持度 === 0) {
+      this.手持袋平滑 = 0;
+      this.手持袋弹簧.重置(0);
+    }
+
+    if (!this.袋鼠首帧已同步) this.袋庆摆弹簧.重置(态.是冲线 ? 1 : 0);
+    this.袋庆摆平滑 = Math.max(0, Math.min(1, this.袋鼠首帧已同步 ? this.袋庆摆弹簧.更新(态.是冲线 ? 1 : 0, dt, 100, 20, 1.0) : (态.是冲线 ? 1 : 0)));
+    this.左手袋挂点.rotation.z = Math.PI - this.袋庆摆平滑 * (Math.PI - 0.12);
+    this.右手袋挂点.rotation.z = Math.PI;
+
+    const 目标缩放 = 1.0 + (态.是冲线 ? 0.14 : 0.38) * this.手持袋平滑 + 0.24 * 态.攻出击 * this.手持袋平滑;
+    const 目标绳倍 = 1.0 + (态.是冲线 ? 0.48 : 1.15) * this.手持袋平滑 + 0.40 * 态.攻出击 * this.手持袋平滑;
+    if (!this.袋鼠首帧已同步) {
+      this.袋缩放弹簧.重置(目标缩放);
+      this.袋绳倍弹簧.重置(目标绳倍);
+    }
+    this.袋缩放平滑 = this.袋鼠首帧已同步 ? this.袋缩放弹簧.更新(目标缩放, dt, 144, 24, 2.2) : 目标缩放;
+    this.袋绳倍平滑 = Math.max(0.85, this.袋鼠首帧已同步 ? this.袋绳倍弹簧.更新(目标绳倍, dt, 144, 24, 3.2) : 目标绳倍);
+
+    this.模型组.updateWorldMatrix(true, false);
+    this.挂袋挂点.updateWorldMatrix(true, false);
+    this.左手袋挂点.updateWorldMatrix(true, false);
+    this.右手袋挂点.updateWorldMatrix(true, false);
+
+    this.模型组.getWorldQuaternion(_模型世界四元);
+    _模型逆四元.copy(_模型世界四元).invert();
+
+    this.挂袋挂点.getWorldPosition(_袋钩位置);
+    this.模型组.worldToLocal(_袋钩位置);
+    this.挂袋挂点.getWorldQuaternion(_袋钩四元);
+    _袋钩四元.premultiply(_模型逆四元);
+
+    this.左手袋挂点.getWorldPosition(_袋左掌位置);
+    this.模型组.worldToLocal(_袋左掌位置);
+    this.左手袋挂点.getWorldQuaternion(_袋左掌四元);
+    _袋左掌四元.premultiply(_模型逆四元);
+
+    this.右手袋挂点.getWorldPosition(_袋右掌位置);
+    this.模型组.worldToLocal(_袋右掌位置);
+    this.右手袋挂点.getWorldQuaternion(_袋右掌四元);
+    _袋右掌四元.premultiply(_模型逆四元);
+
+    _袋手位置.copy(_袋左掌位置).lerp(_袋右掌位置, this.持袋手平滑);
+    _袋手四元.copy(_袋左掌四元).slerp(_袋右掌四元, this.持袋手平滑);
+
+    const w = this.手持袋平滑;
+    this.主塑料袋枢.visible = true;
+    this.主塑料袋枢.position.copy(_袋钩位置).lerp(_袋手位置, w);
+    if (w > 0.001 && w < 0.999) {
+      const 抬弧 = Math.sin(w * Math.PI);
+      this.主塑料袋枢.position.y += 抬弧 * 0.13 * this.主袋基准尺;
+      this.主塑料袋枢.position.z += 抬弧 * 0.06 * this.主袋基准尺;
+    }
+    this.主塑料袋枢.quaternion.copy(_袋钩四元).slerp(_袋手四元, w);
+    this.主塑料袋枢.scale.set(this.袋缩放平滑, this.袋缩放平滑, this.袋缩放平滑);
+    this.袋绳枢.scale.set(1, this.袋绳倍平滑, 1);
+    this.袋体下坠枢.position.y = -(this.袋绳倍平滑 - 1.0) * 0.15 * this.主袋基准尺;
+
+    // 2. 袋鼠大耳朵（各动作切换间平顺俯仰张合 + 二次风摆）
+    const 目标耳背倾 = 态.是死亡
+      ? -0.14 - 0.18 * 死度
+      : 态.是吟唱
+        ? 0.24
+        : 态.是大喷
+          ? -1.18
+          : 态.是双喷
+            ? -0.88
+            : 态.加速中
+              ? -0.58
+              : -0.14;
+    const 目标耳张角 = 态.是死亡 ? 0.22 + 0.60 * 死度 : 态.是吟唱 ? 0.10 : 0.22;
+    if (!this.袋鼠首帧已同步) {
+      this.耳背倾弹簧.重置(目标耳背倾);
+      this.耳张角弹簧.重置(目标耳张角);
+    }
+    const 耳背倾 = this.袋鼠首帧已同步 ? this.耳背倾弹簧.更新(目标耳背倾, dt, 121, 22, 2.5) : 目标耳背倾;
+    const 耳张角 = this.袋鼠首帧已同步 ? this.耳张角弹簧.更新(目标耳张角, dt, 121, 22, 2.0) : 目标耳张角;
+
+    const 耳抖 = 态.是死亡
+      ? 0
+      : 态.是吟唱
+        ? Math.sin(t * 3.6) * 0.12
+        : 态.是冲线
+          ? Math.sin(t * 20) * 0.30
+          : 态.是跳舞
+            ? Math.sin(t * 8.4) * 0.28
+            : 态.是笑话
+              ? Math.sin(t * 14) * 0.24
+              : 态.是嘲讽
+                ? Math.sin(t * 10) * 0.16
+                : Math.sin(t * 11) * 0.07;
+    const 震耳 = !态.是死亡 && 态.重创.激活 ? 态.重创.震波 * 0.45 : 0;
+    this.左袋鼠耳.rotation.set(耳背倾 + 耳抖, 0, -耳张角 + 震耳);
+    this.右袋鼠耳.rotation.set(耳背倾 + (态.是吟唱 ? 耳抖 : -耳抖), 0, 耳张角 - 震耳);
+
+    // 3. 保温箱上催单小黄旗
+    const 目标旗倾 = 态.是死亡 ? -0.14 + 0.32 * 死度 : 态.是吟唱 ? -0.10 : 态.是大喷 ? -0.78 : 态.加速中 ? -0.48 : -0.14;
+    if (!this.袋鼠首帧已同步) this.旗倾弹簧.重置(目标旗倾);
+    const 旗倾 = this.袋鼠首帧已同步 ? this.旗倾弹簧.更新(目标旗倾, dt, 121, 22, 2.0) : 目标旗倾;
+    const 旗摇Y = 态.是死亡 ? 0 : 态.是吟唱 ? Math.sin(t * 4.5) * 0.28 : Math.sin(t * 22) * 0.24;
+    const 旗摇Z = 态.是死亡 ? (0.14 * (1 - 死度) + 0.22 * 死度) : 态.是吟唱 ? Math.cos(t * 3.8) * 0.12 : Math.cos(t * 17) * 0.14;
+    this.催单小旗枢.rotation.set(旗倾, 旗摇Y, 旗摇Z);
+
+    // 4. 袋鼠五节长尾巴（波浪平滑递传）
+    const 目标尾垂 = 态.是死亡 ? (0.16 - 0.08 * 死度) : 态.是吟唱 ? 0.08 : 态.是大喷 ? -0.05 : 0.12;
+    const 目标尾摆幅 = 态.是死亡 ? 0 : 态.是吟唱 ? 0.10 : (态.加速中 || 态.是跳舞 ? 0.20 : 0.13);
+    if (!this.袋鼠首帧已同步) {
+      this.尾垂弹簧.重置(目标尾垂);
+      this.尾摆幅弹簧.重置(目标尾摆幅);
+    }
+    const 尾垂 = this.袋鼠首帧已同步 ? this.尾垂弹簧.更新(目标尾垂, dt, 121, 22, 1.5) : 目标尾垂;
+    const 尾摆幅 = this.袋鼠首帧已同步 ? this.尾摆幅弹簧.更新(目标尾摆幅, dt, 121, 22, 1.0) : 目标尾摆幅;
     for (let i = 0; i < this.袋鼠尾段.length; i++) {
       const 尾 = this.袋鼠尾段[i];
       if (态.是死亡) {
         const 尾静角 = Math.sin(-i * 0.6) * 0.16;
-        尾.rotation.set(0.16 - 0.08 * 死度, 尾静角 * (1 - 死度) + 0.12 * 死度, 0);
-      } else if (态.是吟唱) {
-        尾.rotation.set(0.08 + Math.sin(t * 3.0 + i * 0.5) * 0.10, Math.sin(t * 2.5 - i * 0.4) * 0.10, 0);
+        尾.rotation.set(尾垂, 尾静角 * (1 - 死度) + 0.12 * 死度, 0);
       } else {
-        const 垂 = 态.是大喷 ? -0.05 : 0.12;
-        尾.rotation.set(
-          垂 + (态.是冲线 ? Math.sin(t * 18 + i) * 0.20 : 0),
-          Math.sin(t * 8 - i * 0.55) * (态.加速中 || 态.是跳舞 ? 0.20 : 0.13),
-          0
-        );
+        const 尾波X = 态.是吟唱 ? Math.sin(t * 3.0 + i * 0.5) * 0.10 : 态.是冲线 ? Math.sin(t * 18 + i) * 0.20 : 0;
+        const 尾波Y = Math.sin(t * (态.是吟唱 ? 2.5 : 8) - i * 0.55) * 尾摆幅;
+        尾.rotation.set(尾垂 + 尾波X, 尾波Y, 0);
       }
     }
+
+    this.袋鼠首帧已同步 = true;
   }
 }
