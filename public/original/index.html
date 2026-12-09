@@ -290,6 +290,7 @@ table.res td.pos{font-family:var(--num);font-style:italic;color:var(--yellow);fo
 </div>
 
 <div id="menu" class="screen">
+  <a id="to-editor" href="/" style="position:fixed;left:18px;top:16px;z-index:60;padding:8px 14px;border-radius:10px;background:rgba(15,18,25,.72);border:1px solid rgba(255,255,255,.16);color:#e8eef7;font-size:13px;font-weight:700;text-decoration:none;backdrop-filter:blur(6px)">← 返回编辑器</a>
   <div class="logo">区区飞车</div>
   <div class="sub">QQ飞车 同人还原 · 漂移 · 集气 · 小喷 · 双喷 · 氨气</div>
   <div class="menu-grid">
@@ -424,4 +425,11 @@ table.res td.pos{font-family:var(--num);font-style:italic;color:var(--yellow);fo
     </div>
   </div>
 </div>
-<script src="game_bundle.js?v=4"></script></body></html>
+<script src="game_bundle.js?v=4"></script><script>
+  // 独立打开这个页面时才给「返回编辑器」入口；被 / 用 iframe 嵌着时不显示，免得套娃
+  if (window.top !== window.self) {
+    var _a = document.getElementById('to-editor');
+    if (_a) _a.remove();
+  }
+</script>
+</body></html>
