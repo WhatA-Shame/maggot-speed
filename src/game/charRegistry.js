@@ -1621,10 +1621,9 @@ export const CHAR_DEFINITIONS = [
   ].map((npc) => ({
     ...npc,
     wackyType: npc.id,
-    // 野怪 / 小兵 / 商店 NPC 都是赛车尺度（实测 0.9~3.9 米），可以当彩蛋角色开；
-    // 建筑（水晶、防御塔、小卖部、图书馆、外卖站、便利店）底面积 3~4.8 米，
-    // 塞进赛道会卡墙，只在编辑器里陈列，不进选角色列表。
-    selectable: !['npc_canteen_shop', 'npc_library_shop', 'npc_blue_nexus', 'npc_blue_tower', 'npc_red_nexus', 'npc_red_tower', 'npc_delivery_station', 'npc_convenience_store'].includes(npc.id),
+    // 野怪 / 小兵 / 商店 NPC / 建筑都不进选角色列表，只在编辑器里陈列。
+    // 选人台只放 25 个普通角色（外加运行时的「我的涂鸦」）。
+    selectable: false,
     ribbonColor:
       npc.npcRole === 'minion_blue' || npc.npcRole === 'structure_blue'
         ? [0.22, 0.56, 1.0]
